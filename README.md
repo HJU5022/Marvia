@@ -228,7 +228,7 @@ curl -s -X POST localhost:8000/api/agent -H 'content-type: application/json' \
 
 **라이브 데모 10건** (시나리오는 `scripts/demo/demo_live.py`의 `SPECS`, 펼친 문항은 `evals/fixtures/demo_live.jsonl`)
 
-아래 기대 결과는 `.env`에 `LLM_MODEL`과 그 키(`OPENROUTER_API_KEY`, Claude 모델이면 `ANTHROPIC_API_KEY`)를 넣었을 때다. 라이브 데모에는 녹화 답이 없어서 키 없이 부르면 등급은 표대로 나오지만 상태가 `partial`이고 설명 문장 자리에 "설명 문장은 만들지 못했습니다" 안내가 붙는다. 틀린 설명을 그럴듯하게 보이지 않게 한 것이다.
+아래 기대 결과는 `.env`에 `LLM_MODEL`과 그 키(`OPENROUTER_API_KEY`, Claude 모델이면 `MARVIA_ANTHROPIC_API_KEY`)를 넣었을 때다. 라이브 데모에는 녹화 답이 없어서 키 없이 부르면 등급은 표대로 나오지만 상태가 `partial`이고 설명 문장 자리에 "설명 문장은 만들지 못했습니다" 안내가 붙는다. 틀린 설명을 그럴듯하게 보이지 않게 한 것이다.
 
 | B/L | 시나리오 | 켜지는 신호 | 기대 결과 |
 |---|---|---|---|
@@ -269,7 +269,7 @@ curl http://localhost:8000/health        # {"status":"ok","db":"ok"}. DB가 끊�
 | `UNIPASS_KEY` | 관세청 UNI-PASS 오픈API | B/L 조회 불가 |
 | `SHIPFINDER_KEY` | ShipFinder 스타터 키 | 선박 검색·위치 조회 불가 |
 | `DATA_GO_KR_KEY` | 공공데이터포털. 해수부 관제정보·선박운항정보 활용신청 | 입항 예정·실적 조회 불가 |
-| `OPENROUTER_API_KEY` / `ANTHROPIC_API_KEY` / `LLM_MODEL` | openrouter.ai / Anthropic Console API 키(모델 이름이 `claude-`로 시작할 때) / 서비스 모델 이름 (`google/gemini-3.5-flash-lite`, Claude로 바꾸면 `claude-haiku-5-5`) | `partial`: 판정 표 등급만 나오고 설명 문장 없음 (평가셋 데모는 녹화 답) |
+| `OPENROUTER_API_KEY` / `MARVIA_ANTHROPIC_API_KEY` / `LLM_MODEL` | openrouter.ai / Anthropic Console API 키(모델 이름이 `claude-`로 시작할 때) / 서비스 모델 이름 (`google/gemini-3.5-flash-lite`, Claude로 바꾸면 `claude-haiku-5-5`) | `partial`: 판정 표 등급만 나오고 설명 문장 없음 (평가셋 데모는 녹화 답) |
 | `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` | Langfuse 프로젝트 설정 | 트레이스 없음 |
 | `MCP_TOKEN` | 랜덤 문자열 (`python -c "import secrets; print(secrets.token_urlsafe(24))"`) | `/mcp`가 인증 없이 열린다. 배포에서는 반드시 채운다 |
 | `BL_ENCRYPTION_KEY` | `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`로 한 번 만들고 모든 환경에 같은 값 | B/L 원본을 저장하지 않는다. 잃어버리면 저장된 B/L을 다시 열 수 없다 |

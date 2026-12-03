@@ -29,6 +29,10 @@ CLAUDE_PRICES = {
 }
 CACHE_WRITE_RATE = 1.25
 
+# Claude 구조화 출력이 한 스키마에서 받는 합집합 칸(type 목록이나 anyOf) 수의 상한. 넘으면 400이다
+# (12-03 실제 호출 오류 문구 "limit: 16 parameters with unions", 서류 칸 스키마가 18개라 걸렸다)
+CLAUDE_UNION_LIMIT = 16
+
 # 재시도는 횟수가 아니라 요청당 시간 예산으로 정하기로 했다. 예산 숫자가 정해지기 전까지는
 # 최초 1회 + 재시도 1회만 한다. 3회씩 돌리면 사용자가 너무 오래 기다린다.
 MAX_ATTEMPTS = 2

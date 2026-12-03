@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[3]
 RECORDING = ROOT / "evals" / "fixtures" / "replay" / "llm" / "marvia-judge.json"
 CASES = make_demo.load_live()
 # 키·DB·MCP 서버 없이 돈다 (test_demo_papers.py와 같은 목록)
-KEYS = ("LLM_MODEL", "OPENROUTER_API_KEY", "ANTHROPIC_API_KEY", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY",
+KEYS = ("LLM_MODEL", "OPENROUTER_API_KEY", "MARVIA_ANTHROPIC_API_KEY", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY",
         "DATABASE_URL", "SHIPFINDER_KEY", "UNIPASS_KEY", "DATA_GO_KR_KEY", "MCP_URL")
 FREEZE_IGNORE = ["langfuse", "opentelemetry", "google.auth"]  # evals/run_eval.py와 같다. 트레이스·토큰은 진짜 시각을 쓴다
 NOWS = {

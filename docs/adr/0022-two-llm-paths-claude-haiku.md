@@ -7,11 +7,12 @@
 - 개발은 Claude 구독으로 하지만 구독 로그인은 서비스에 쓸 수 없다. 제품을 만드는 개발자는 API 키를 쓴다 (Claude Code 법적 고지, 2026-12-03 확인).
 
 ## 결정
-- 모델 이름이 `claude-`로 시작하면 서버가 Anthropic API를 공식 SDK(`anthropic`)로 직접 부른다. 키는 `ANTHROPIC_API_KEY`(Console API 키, 사용 한도를 건다). 그 밖의 이름은 지금처럼 OpenRouter로 간다 (`backend/app/services/llm.py` `_call_once`, `_call_claude`).
+- 모델 이름이 `claude-`로 시작하면 서버가 Anthropic API를 공식 SDK(`anthropic`)로 직접 부른다. 키는 `MARVIA_ANTHROPIC_API_KEY`(Console API 키, 사용 한도를 건다). SDK와 Claude Code가 기본으로 읽는 `ANTHROPIC_API_KEY`와 이름을 달리해, 개발 셸에 `.env`가 들어가도 Claude Code가 이 키로 과금되지 않게 한다. 그 밖의 이름은 지금처럼 OpenRouter로 간다 (`backend/app/services/llm.py` `_call_once`, `_call_claude`).
 - 클라이언트는 키와 주소를 코드가 명시해 만든다. 환경에 다른 Anthropic 로그인 정보나 주소가 있어도 따라가지 않는다 (`_anthropic_client`).
 - Vertex AI 길(`vertex/`)과 google-auth 의존성은 지웠다.
 - 서비스 모델(`LLM_MODEL`)은 `claude-haiku-5-5`로 한다.
 - 대화 안의 메시지 모양은 OpenAI 형식 그대로 두고, Claude로 보낼 때만 바꾼다 (`_claude_request`). 도구를 부른 Claude 답은 원본 블록(생각 블록 포함)을 다음 라운드에 고치지 않고 보낸다.
+- 구조화 출력 스키마도 보낼 때만 사본을 바꾼다 (`_claude_format`). 실제 호출에서 Claude가 거절한 두 모양 때문이다. null을 허용하는 값 목록 칸(`type: [string, null]` + `enum`)은 `anyOf`(값 목록 | null)로 보낸다. 합집합 칸이 16개를 넘는 스키마(서류 칸 18개)는 null 허용 글자 칸을 글자 칸으로 보내고 받은 `""`를 null로 되돌린다. 답 모양은 계속 강제된다.
 - 지시문과 Skill 문서(system)에 캐시 표시를 단다. 짧게 고르거나 옮겨 적는 호출 6개(배 고르기, 서류 칸, 기억, 제목, 의도, 항구)는 생각 강도 low, 나머지는 모델 기본값(medium)이다 (`llm_config.LOW_EFFORT`).
 - 안전 거절(`stop_reason: refusal`)은 `LLMError(kind="refusal")`로 올리고 다시 묻지 않는다. 과부하 529는 500·503처럼 한 번 더 부른다.
 - Anthropic은 응답에 금액을 주지 않아 토큰×단가로 계산해 Langfuse에 남긴다 (`llm_config.CLAUDE_PRICES`).

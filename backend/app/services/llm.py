@@ -24,7 +24,7 @@
                       판정 함수 judge()와 헷갈려서 바꿈)
 
 어디로 보내나 (모델 이름 앞머리로 가른다, 12-03 결정: 길 두 개):
-  "claude-"로 시작   Anthropic API를 공식 SDK로 직접 부른다. 키는 ANTHROPIC_API_KEY(Console API 키).
+  "claude-"로 시작   Anthropic API를 공식 SDK로 직접 부른다. 키는 MARVIA_ANTHROPIC_API_KEY(Console API 키).
                      예: LLM_MODEL=claude-haiku-5-5. 대화 안의 모양은 OpenAI 형식 그대로 두고 보낼 때만 바꾼다 (_claude_request)
   그 밖             OpenRouter. 키는 OPENROUTER_API_KEY. 예: LLM_MODEL=openai/gpt-4o-mini
   Vertex AI 길(vertex/)은 GCP 크레딧이 끝나(12-09) 지웠다.
@@ -62,6 +62,7 @@ from backend.app.services.llm_config import (
     BASE_URL,
     CACHE_WRITE_RATE,
     CLAUDE_PRICES,
+    CLAUDE_UNION_LIMIT,
     CUT_FINISH_REASONS,
     LOW_EFFORT,
     MAX_ATTEMPTS,
@@ -138,10 +139,12 @@ def _anthropic_client() -> anthropic.Anthropic:
 
     api_key를 명시해 넘긴다: SDK는 키를 안 주면 ANTHROPIC_AUTH_TOKEN·프로필 같은 다른 로그인 정보도 찾는데, 서비스는
     Console API 키만 쓴다 (12-03 결정: 구독 인증은 개발에만). 주소도 ANTHROPIC_URL로 고정한다 (llm_config 주석).
+    키 이름에 MARVIA_를 붙인 것은 SDK와 Claude Code가 기본으로 읽는 ANTHROPIC_API_KEY와 겹치지 않게 하려는 것이다.
+    .env가 개발 셸에 들어가도 Claude Code가 이 키를 집어 구독 대신 API로 과금되는 일이 없다 (12-03 결정)
     """
-    key = os.environ.get("ANTHROPIC_API_KEY")
+    key = os.environ.get("MARVIA_ANTHROPIC_API_KEY")
     if not key:
-        raise LLMError("ANTHROPIC_API_KEY가 없습니다")
+        raise LLMError("MARVIA_ANTHROPIC_API_KEY가 없습니다")
     return anthropic.Anthropic(api_key=key, base_url=ANTHROPIC_URL, timeout=TIMEOUT_SEC, max_retries=0)
 
 
@@ -279,6 +282,47 @@ def _claude_schema(node):
     return out
 
 
+def _union_count(node) -> int:
+    """Claude가 세는 합집합 칸 수: type이 목록이거나 anyOf가 있는 칸 (CLAUDE_UNION_LIMIT)."""
+    if isinstance(node, list):
+        return sum(_union_count(v) for v in node)
+    if not isinstance(node, dict):
+        return 0
+    own = 1 if isinstance(node.get("type"), list) or "anyOf" in node else 0
+    return own + sum(_union_count(v) for v in node.values())
+
+
+def _claude_format(schema: dict) -> tuple[dict, list[str]]:
+    """Claude로 보낼 구조화 출력 스키마와, 빈 글자("")를 null로 되돌릴 맨 위 칸 이름들.
+
+    합집합 칸이 CLAUDE_UNION_LIMIT을 넘을 때만(서류 칸 18개) 맨 위의 null 허용 글자 칸을 글자 칸으로 보내고 ""를 없음으로 받는다.
+    답 모양은 계속 강제된다. 값 목록 칸과 참·거짓 칸은 null을 그대로 받는다. 한도 안이면 바꾸지 않는다 (12-03 결정).
+    """
+    sent = _claude_schema(schema)
+    if _union_count(sent) <= CLAUDE_UNION_LIMIT:
+        return sent, []
+    props = dict(sent.get("properties") or {})
+    blank = [k for k, p in props.items() if p.get("type") == ["string", "null"]]
+    for k in blank:
+        note = "Use an empty string if absent."
+        props[k] = {**props[k], "type": "string",
+                    "description": f"{props[k]['description']} {note}" if props[k].get("description") else note}
+    return {**sent, "properties": props}, blank
+
+
+def _blank_to_none(text: str | None, keys: list[str]) -> str | None:
+    """_claude_format이 글자 칸으로 보낸 칸의 ""를 null로 되돌린다. 원래 스키마(OpenRouter 길과 같은 모양)의 답이 된다."""
+    if not (text and keys):
+        return text
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return text  # 모양 검사는 _ask_json이 한다
+    if not isinstance(data, dict):
+        return text
+    return json.dumps({k: (None if k in keys and v == "" else v) for k, v in data.items()}, ensure_ascii=False)
+
+
 def _claude_request(kwargs: dict, effort: str | None) -> dict:
     """chat()이 모은 OpenAI 형식 요청을 Claude Messages API 요청으로 바꾼다.
 
@@ -286,7 +330,7 @@ def _claude_request(kwargs: dict, effort: str | None) -> dict:
       캐시 최소 길이(Haiku 5.5는 512토큰)보다 짧은 지시문은 표시가 있어도 캐시되지 않을 뿐 오류는 없다 (claude-api 문서)
     - assistant의 tool_calls는 tool_use 블록으로, role=tool 결과는 이어진 것끼리 user 메시지 하나의 tool_result 블록으로 묶는다
     - Claude가 낸 답(_claude_content가 있는 assistant)은 원본 블록을 그대로 보낸다. 생각 블록을 빼면 오류다 (Haiku 5.5 문서)
-    - response_format(json_schema) → output_config.format(_claude_schema로 바꾼 사본), tool_choice "none" → {"type": "none"},
+    - response_format(json_schema) → output_config.format(_claude_format으로 바꾼 사본), tool_choice "none" → {"type": "none"},
       effort → output_config.effort
     """
     system_parts: list[str] = []
@@ -326,7 +370,7 @@ def _claude_request(kwargs: dict, effort: str | None) -> dict:
     output_config: dict = {}
     response_format = kwargs.get("response_format")
     if response_format and response_format.get("type") == "json_schema":
-        output_config["format"] = {"type": "json_schema", "schema": _claude_schema(response_format["json_schema"]["schema"])}
+        output_config["format"] = {"type": "json_schema", "schema": _claude_format(response_format["json_schema"]["schema"])[0]}
     if effort:
         output_config["effort"] = effort
     if output_config:
@@ -377,6 +421,9 @@ def _call_claude(kwargs: dict, timeout: float | None, effort: str | None) -> LLM
     # 답은 블록 목록이다. 생각(thinking) 블록이 앞에 올 수 있어 종류(type)로 골라 읽는다 (첫 블록이 글이라고 가정하지 않는다)
     blocks = list(resp.content or [])
     text = "".join(b.text for b in blocks if b.type == "text")
+    response_format = kwargs.get("response_format") or {}
+    if response_format.get("type") == "json_schema":  # 빈 글자로 받은 칸을 null로 되돌린다 (_claude_format)
+        text = _blank_to_none(text, _claude_format(response_format["json_schema"]["schema"])[1])
     calls = [{"id": b.id, "name": b.name, "arguments": json.dumps(b.input, ensure_ascii=False), "extra_content": None}
              for b in blocks if b.type == "tool_use"]
     usage = resp.usage

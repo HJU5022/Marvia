@@ -252,6 +252,42 @@ def test_claude_schema_nullable_enum_becomes_any_of(monkeypatch):
                        "anyOf": [{"type": "string", "enum": ["fine", "act"]}, {"type": "null"}]}
 
 
+def _unions(schema) -> int:
+    """Claude가 세는 '합집합 칸' 수: type이 목록이거나 anyOf가 있는 칸."""
+    return sum(1 for n in _nodes(schema) if isinstance(n.get("type"), list) or "anyOf" in n)
+
+
+def test_claude_over_union_limit_uses_blank_strings_and_reads_back_none(monkeypatch):
+    """실측(12-03 실제 호출): 합집합 칸이 16개를 넘으면 Claude가 400으로 거절한다 (서류 칸 18개).
+    넘을 때만 null 허용 글자 칸을 글자 칸으로 보내고("" = 없음), 받은 답의 ""는 null로 되돌린다. 답 모양은 그대로 강제된다."""
+    reply = {key: "" for key in llm.DOC_EXTRACT_SCHEMA["properties"]}
+    reply.update(voyage="0012W", doc_kind="bl", to_order_bank=None, incoterm=None)
+    fake = _use_claude(monkeypatch, _claude_reply(_text_block(json.dumps(reply))))
+    before = json.dumps(llm.DOC_EXTRACT_SCHEMA, sort_keys=True)
+    result = llm.chat([{"role": "user", "content": "x"}], model="claude-haiku-5-5", response_format={
+        "type": "json_schema", "json_schema": {"name": "doc", "strict": True, "schema": llm.DOC_EXTRACT_SCHEMA}})
+    sent = fake.sent[0]["output_config"]["format"]["schema"]
+    assert _unions(llm.DOC_EXTRACT_SCHEMA) > llm.CLAUDE_UNION_LIMIT >= _unions(sent)
+    assert sent["properties"]["vessel"]["type"] == "string"
+    assert "anyOf" in sent["properties"]["doc_kind"]  # 값 목록 칸은 null을 그대로 받는다
+    got = json.loads(result.content)
+    assert got["vessel"] is None and got["contact_phone"] is None
+    assert (got["voyage"], got["doc_kind"], got["to_order_bank"]) == ("0012W", "bl", None)
+    assert llm.DocFieldsOutput.model_validate(got).vessel is None
+    assert json.dumps(llm.DOC_EXTRACT_SCHEMA, sort_keys=True) == before
+
+
+def test_claude_under_union_limit_keeps_null_and_empty_string(monkeypatch):
+    """한도 안이면 바꾸지 않는다. 빈 글자도 그대로 둔다."""
+    schema = {"type": "object", "additionalProperties": False, "required": ["note"],
+              "properties": {"note": {"type": ["string", "null"]}}}
+    fake = _use_claude(monkeypatch, _claude_reply(_text_block('{"note": ""}')))
+    result = llm.chat([{"role": "user", "content": "x"}], model="claude-haiku-5-5", response_format={
+        "type": "json_schema", "json_schema": {"name": "x", "strict": True, "schema": schema}})
+    assert fake.sent[0]["output_config"]["format"]["schema"] == schema
+    assert json.loads(result.content) == {"note": ""}
+
+
 def test_claude_answer_reads_blocks_by_type(monkeypatch):
     """생각 블록이 앞에 와도 글 블록만 본문으로 읽는다. 원본 블록은 그대로 들고 다닌다."""
     blocks = (_thinking_block(), _text_block('{"a": 1}'))
@@ -334,16 +370,19 @@ def test_claude_cost_long_prompt_and_unknown_model():
 
 
 def test_claude_missing_key_is_llm_error(monkeypatch):
-    """ANTHROPIC_API_KEY가 없으면 OpenRouter 키가 없을 때와 같이 LLMError. 라우터가 partial로 받는다."""
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    with pytest.raises(llm.LLMError):
+    """MARVIA_ANTHROPIC_API_KEY가 없으면 OpenRouter 키가 없을 때와 같이 LLMError. 라우터가 partial로 받는다.
+    SDK와 Claude Code가 기본으로 읽는 ANTHROPIC_API_KEY만 있어도 쓰지 않는다 (다른 도구의 키를 집지 않게)."""
+    monkeypatch.delenv("MARVIA_ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-other-tool-key")
+    with pytest.raises(llm.LLMError, match="MARVIA_ANTHROPIC_API_KEY"):  # 부르기 전에 막힌다 (네트워크 401이 아니라)
         llm.chat([{"role": "user", "content": "hi"}], model="claude-haiku-5-5")
 
 
 def test_claude_client_uses_only_the_service_key_and_fixed_url(monkeypatch):
-    """서비스는 Console API 키만 쓴다. 다른 로그인 정보(ANTHROPIC_AUTH_TOKEN)나 다른 주소(ANTHROPIC_BASE_URL)가
-    환경에 있어도 따라가지 않는다. SDK 재시도는 끈다 (재시도는 chat() 한 곳)."""
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-service-key")
+    """서비스는 Console API 키(MARVIA_ANTHROPIC_API_KEY)만 쓴다. 다른 키(ANTHROPIC_API_KEY)·로그인 정보(ANTHROPIC_AUTH_TOKEN)나
+    다른 주소(ANTHROPIC_BASE_URL)가 환경에 있어도 따라가지 않는다. SDK 재시도는 끈다 (재시도는 chat() 한 곳)."""
+    monkeypatch.setenv("MARVIA_ANTHROPIC_API_KEY", "test-service-key")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-other-tool-key")
     monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "test-other-login")
     monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://elsewhere.invalid")
     client = llm._anthropic_client()
