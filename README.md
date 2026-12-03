@@ -2,16 +2,16 @@
 
 **B/L 하나로 부산항 수입 화물이 제때 오는지 순항 / 주의 / 긴급으로 판정하고, 그 근거를 함께 보여주는 LLM 에이전트.**
 
-KDT AI Human 7기 2차 팀 프로젝트 · 5조 · [유형 1] 도메인 특화 LLM 서비스. 2026-10-20부터 개인 저장소(HJU5022/Marvia)에서 이어 개발한다.
+KDT AI Human 7기 2차 팀 프로젝트로 만들었고, 지금은 혼자 이어 개발한다. 경위와 팀 구성은 [개발 이력](#개발-이력), 앞으로의 방향은 [docs/개발_방향.md](./docs/개발_방향.md)에 있다.
 
 | | |
 |---|---|
 | 화면 | https://marvia-kappa.vercel.app (Vercel). 로그인 화면의 **데모 계정으로 둘러보기** 버튼으로 바로 들어간다. 데모 계정은 여러 사람이 같이 쓰는 계정이라 대화·화물 기록이 서로 보인다 ([docs/specs/demo-account.md](./docs/specs/demo-account.md)) |
 | Agent API | https://marvia-api-898187792720.asia-northeast3.run.app (Google Cloud Run 서울, 재생 모드) (`POST /api/agent`, `POST /api/chat`, `GET /health`, `/docs`) |
 | MCP | 위 API 주소의 `/mcp` (Bearer 토큰. 토큰 없이 부르면 401) |
-| 상태 | 2026-10-30 확인: 화면 200, API `/health` `{"status":"ok","db":"ok"}`, `/mcp` 401. API가 올라가 있는 GCP 무료 크레딧은 2026-12-09에 끝나고 그 뒤 운영 여부는 정하지 않았다. 주소가 죽어 있으면 [키 없이 데모](#키-없이-데모-13건)로 로컬에서 같은 판정을 재현한다 |
+| 상태 | 2026-12-03 확인: 화면 200, API `/health` `{"status":"ok","db":"ok"}`, `/mcp` 401. API가 올라가 있는 GCP 무료 크레딧은 2026-12-09에 끝나고 그 뒤 운영 여부는 정하지 않았다. 주소가 죽어 있으면 [키 없이 데모](#키-없이-데모-13건)로 로컬에서 같은 판정을 재현한다 |
 | 평가 리포트 | [EVAL_REPORT.md](./EVAL_REPORT.md) |
-| 문서 지도 | [docs/README.md](./docs/README.md) (PRD · SDD · 작업 리스트 · ERD · ADR · 근거 자료) |
+| 문서 지도 | [docs/README.md](./docs/README.md) (개발 방향 · SDD · ERD · ADR · 근거 자료 · 팀 프로젝트 기록) |
 
 2차 제출(2026-10-09, r8)까지는 Railway에 배포했고 그때 주소와 커밋은 [docs/release_manifest.json](./docs/release_manifest.json)에 있다([ADR 0009](docs/adr/0009-deploy-railway-not-vercel.md), 대체됨). 발표 뒤 Railway를 해지하고 개인 계정으로 옮겨 화면은 Vercel, API는 Cloud Run 서울에 **재생 모드**로 공개한다. 바꾼 경위와 대가는 [ADR 0021](docs/adr/0021-deploy-vercel-cloudrun-replay.md)에 있다.
 
@@ -148,7 +148,7 @@ flowchart TD
 | 판정은 2층 | 1층은 코드가 신호 7종(위치 6시간 끊김, AIS ETA와 해수부 예정 12시간 차이, 부산 인근 24시간 정박, 목적지 변경·깨짐, 항해상태·속도 불일치, 통관 검사·보류, 신뢰 ETA가 판매 예정일을 넘김)을 triggered / clear / unknown으로 판정한다. 2층은 LLM이 신호가 어긋날 때 어느 출처를 왜 믿는지 설명한다 |
 | 숫자는 코드가 계산 | 여유 일수, 거리, freshness는 코드가 계산하고 LLM은 덮어쓰지 못한다. 임계값 원본은 `skills/*/rules.md` 프론트매터 |
 | 코드가 LLM을 막는다 | 위치가 오래됐으면 "현재 위치" 표현 금지, 식별 불확정이면 판정 금지, 근거에 없는 숫자 거부 같은 출력 검증 규칙(V1~V15). 위반하면 재시도 3단계 후 폴백. 등급은 코드의 판정 표가 정한다 |
-| RAG 아님 | 지식은 Skill 문서를 통째로 넣고, 실시간 데이터는 MCP 도구로 가져온다. LangGraph와 RAG는 쓰지 않는다. 채팅 에이전트의 웹 검색 도구는 "검색 결과 본문을 프롬프트에 붙여 답변 생성"이라 RAG에 해당해 없앴고, 수입 실무 기초는 고정 Skill 문서(`import-basics`)로 옮겼다 ([ADR 0020](docs/adr/0020-remove-web-search-use-skill.md)) |
+| 지식은 통째로, 데이터는 도구로 | 지식은 Skill 문서를 통째로 넣고, 실시간 데이터는 MCP 도구로 가져온다. 팀 프로젝트 때는 과제 조건으로 RAG와 LangGraph를 쓰지 않았다. 그래서 채팅 에이전트의 웹 검색 도구는 "검색 결과 본문을 프롬프트에 붙여 답변 생성"이라 RAG에 해당해 없앴고, 수입 실무 기초는 고정 Skill 문서(`import-basics`)로 옮겼다 ([ADR 0020](docs/adr/0020-remove-web-search-use-skill.md)). 지금 코드에는 RAG와 LangGraph가 없고, 법령 검색 RAG부터 하나씩 넣는다 ([개발 방향](./docs/개발_방향.md)) |
 
 ### Skill 6종 (`skills/`)
 
@@ -377,7 +377,7 @@ CLI는 연결한 폴더 전체를 올린다. web에 `--path-as-root`가 없으�
 | [`evals/`](./evals/README.md) | 평가셋, 재생 파일, 실행기, 채점, 결과 원본 |
 | `scripts/` | 손으로 돌리는 스크립트: `demo/`, `eval/`, `ops/` (`ops/`는 실제 DB·계정을 바꾼다. 실행 전 [scripts/ops/README.md](./scripts/ops/README.md)) |
 | [`web/`](./web/README.md) | Next.js 16 화면: `/`(대화), `/watch`, `/cargo`, `/history`, `/settings`, `/admin`, `/metrics`, `/about` |
-| [`docs/`](./docs/README.md) | PRD, SDD, 작업 리스트, ERD, ADR, 기능 명세, 근거 자료, 프롬프트 버전 기록, 배포 manifest |
+| [`docs/`](./docs/README.md) | 개발 방향, SDD, ERD, ADR, 기능 명세, 근거 자료, 프롬프트 버전 기록, 배포 manifest, 팀 프로젝트 기록(`team-project/`) |
 
 ---
 
@@ -410,24 +410,20 @@ CLI는 연결한 폴더 전체를 올린다. web에 `--path-as-root`가 없으�
 
 ---
 
-## 팀 (5조)
+## 개발 이력
+
+| 기간 | 무엇 |
+|---|---|
+| 2026-09-14 ~ 10-12 | KDT AI Human 7기 2차 팀 프로젝트(5조, [유형 1] 도메인 특화 LLM 서비스). 10-09 2차 제출(Railway 배포 r8), 10-12 발표. 과제 조건으로 RAG와 LangGraph를 쓰지 않았다 |
+| 2026-10-20 ~ 10-30 | 개인 저장소(HJU5022/Marvia)로 옮기고 배포를 Vercel과 Cloud Run 재생 모드로 바꿨다 ([ADR 0021](docs/adr/0021-deploy-vercel-cloudrun-replay.md)). 이때 코드의 마지막 상태가 태그 `v1-final`(10-26)이다 |
+| 2026-10-28 ~ 11-26 | `v2` 브랜치에서 따로 재설계했지만 별도 제품과 배포로 갈라져 이어 가지 않는다 |
+| 2026-12-03 ~ | `v1-final`에서 `main`으로 혼자 이어 개발한다 ([개발 방향](./docs/개발_방향.md)) |
+
+**팀 프로젝트 구성 (5조)**
 
 | 이름 | GitHub | 역할 |
 |---|---|---|
 | 하정운 | @HJU5022 | 조장 · 풀스택 |
 | 김승욱 | @seungwook-kim | 풀스택 |
 
-작업 묶음은 A 백엔드·배포 / B MCP·데이터 소스 / C 판정·LLM·Skill / D 관측·수집·평가 / E 프론트엔드이고, 묶음별 담당은 정하지 않고 열린 작업을 누구든 가져간다([작업 리스트](./docs/team-project/Marvia_개발_작업_리스트.md)). 묶음 사이는 [SDD 3절](./docs/Marvia_SDD.md)의 계약 C1~C8로만 이어진다. 변경은 브랜치에서 PR을 열고 조원 1명의 approve를 받은 뒤 `main`에 합친다.
-
-### 일정
-
-| 기간 | 작업 |
-|---|---|
-| 9/22 | 키 발급 4종, 수집 워커 가동, 골격(FastAPI 빈 서버·Dockerfile·/health) |
-| 9/23 | 계약(C1~C8) 고정, 평가셋 구성안 |
-| 9/24~27 | (추석) 워커 가동 유지, MCP 뼈대, Langfuse 연결, Skill 초안 |
-| 9/28~10/2 | 본 구현, 10/1까지 베이스라인 (a) |
-| 9/30 | 중간 점검 |
-| 10/6~8 | 라벨 확정, 평가 (a)(b)(c), EVAL_REPORT, UI, 데모 영상. **10/8 자정 코드 동결** |
-| 10/9~11 | 발표 자료. 코드 수정 없음 |
-| 10/12 | 발표 |
+팀 프로젝트 때 커밋은 이 저장소 기록에 그대로 있다. 저장소 첫 뼈대(2026-09-10 ~ 11, 커밋 3개)는 `kimsanguine` 계정이 올렸다. 그때는 작업 묶음(A 백엔드·배포 / B MCP·데이터 소스 / C 판정·LLM·Skill / D 관측·수집·평가 / E 프론트엔드)을 담당 없이 누구든 가져갔고, 변경은 PR과 조원 1명 approve를 거쳐 `main`에 합쳤다. 작업 ID와 일정은 [작업 리스트](./docs/team-project/Marvia_개발_작업_리스트.md)와 [PRD](./docs/team-project/Marvia_PRD.md)에 있다.
