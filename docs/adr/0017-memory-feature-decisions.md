@@ -28,4 +28,4 @@
 
 ## 근거
 - [specs/memory.md](../specs/memory.md)
-- [SDD](../Marvia_SDD.md) 5.16절, [PRD](../Marvia_PRD.md) 4절 기억 행
+- [SDD](../Marvia_SDD.md) 5.16절, [PRD](../team-project/Marvia_PRD.md) 4절 기억 행

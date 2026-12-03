@@ -3,7 +3,7 @@
 상태: 채택
 
 ## 맥락
-처음엔 2층 판정([PRD 6.2](../Marvia_PRD.md))의 등급(fine/watch/act)을 LLM이 골랐다. 평가셋 30건에서 exact 27/30, verdict_accuracy 0.857, act_recall 0.909였다 (`evals/results/b_20260929_2251.json`).
+처음엔 2층 판정([PRD 6.2](../team-project/Marvia_PRD.md))의 등급(fine/watch/act)을 LLM이 골랐다. 평가셋 30건에서 exact 27/30, verdict_accuracy 0.857, act_recall 0.909였다 (`evals/results/b_20260929_2251.json`).
 
 ## 결정
 - 등급은 `services/judge/verdict.py`가 판정 표로 먼저 정한다. 재료는 `skills/cargo-verdict/rules.md`의 `margin_act_days`, `act_signals`, `gray_signals`다.

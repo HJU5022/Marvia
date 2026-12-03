@@ -13,7 +13,7 @@ Marvia의 구조를 정한 결정을 한 건씩 적는다. 번호는 읽는 순�
 | 결과 | 좋아진 것과 대가. 숫자는 결과 파일 경로와 함께 적는다 |
 | 근거 | 기준 문서의 절, 측정 결과 파일, 커밋 |
 
-기준 문서는 [SDD](../Marvia_SDD.md), [PRD](../Marvia_PRD.md), [EVAL_REPORT.md](../../EVAL_REPORT.md)다. 아래 표의 제목은 파일 제목을 줄인 것이다.
+기준 문서는 [SDD](../Marvia_SDD.md), [PRD](../team-project/Marvia_PRD.md), [EVAL_REPORT.md](../../EVAL_REPORT.md)다. 아래 표의 제목은 파일 제목을 줄인 것이다.
 
 ## 목록
 

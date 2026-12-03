@@ -16,7 +16,7 @@ ShipFinder는 하루 50회 호출 한도가 있다. 넘으면 status 38("The num
 
 ## 결과
 - 좋아진 것: 호출 한도와 LLM 비용이 사용자가 켠 범위 안에 있다.
-- 대가: 운영 worker는 주기 수집과 자동 재판정이 꺼진 채 한 번만 실행한다 ([release_manifest.json](../release_manifest.json) `deploy.worker`). 알림은 카카오톡만 있고 이메일, 푸시는 만들지 않았다 ([PRD 4절](../Marvia_PRD.md)).
+- 대가: 운영 worker는 주기 수집과 자동 재판정이 꺼진 채 한 번만 실행한다 ([release_manifest.json](../release_manifest.json) `deploy.worker`). 알림은 카카오톡만 있고 이메일, 푸시는 만들지 않았다 ([PRD 4절](../team-project/Marvia_PRD.md)).
 
 ## 근거
 - [specs/cargo-watch.md](../specs/cargo-watch.md)

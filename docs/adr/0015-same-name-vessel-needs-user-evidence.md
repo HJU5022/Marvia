@@ -20,5 +20,5 @@
 ## 근거
 - [SDD](../Marvia_SDD.md) 5.5절
 - [EVAL_REPORT.md](../../EVAL_REPORT.md) 4절 표 3번, 4-1절
-- [PRD](../Marvia_PRD.md) 3절 차별점(확정 못 하면 판정 대신 되묻는다)
+- [PRD](../team-project/Marvia_PRD.md) 3절 차별점(확정 못 하면 판정 대신 되묻는다)
 - 커밋 `6c737eb`

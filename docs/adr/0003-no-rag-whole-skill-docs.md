@@ -22,7 +22,7 @@
 `skills/referrals`는 어느 LLM 호출에도 넣지 않는다.
 
 ## 대안
-- RAG(청킹 후 검색해 주입), LangGraph 오케스트레이션: 과정 가이드가 금지한다 ([PRD 4절](../Marvia_PRD.md) "쓰지 않는 것" 줄).
+- RAG(청킹 후 검색해 주입), LangGraph 오케스트레이션: 과정 가이드가 금지한다 ([PRD 4절](../team-project/Marvia_PRD.md) "쓰지 않는 것" 줄).
 
 ## 결과
 - 좋아진 것: 검색 인덱스와 청킹 단계가 없다. 판정 입력은 judge 4에서 4,351 토큰, judge 5에서 4,115 토큰이었다 ([EVAL_REPORT 4절](../../EVAL_REPORT.md) 표 2번, `b_20260930_1219` -> `b_20260930_1230`).
@@ -30,5 +30,5 @@
 
 ## 근거
 - [CLAUDE.md](../../CLAUDE.md) "하지 말 것": "langgraph를 설치하거나 import하지 않는다. 문서를 청킹해 검색하고 프롬프트에 붙이는 RAG를 만들지 않는다"
-- [PRD](../Marvia_PRD.md) 4절 "쓰지 않는 것" 줄, 6.4절
+- [PRD](../team-project/Marvia_PRD.md) 4절 "쓰지 않는 것" 줄, 6.4절
 - [SDD](../Marvia_SDD.md) 1절 금지 항목, 5.6절

@@ -12,7 +12,7 @@
 | ⬜ 남음 | 하지 않았다 |
 | 🚫 안 함 | 하지 않기로 했다. 이유는 비고에 있다 (I절에만 쓴다) |
 
-상태는 코드, 폴더, git log, [`release_manifest.json`](release_manifest.json)을 읽어 적었다. 실행으로 확인하지 못한 것은 비고에 "확인하지 못했다"로 적는다.
+상태는 코드, 폴더, git log, [`release_manifest.json`](../release_manifest.json)을 읽어 적었다. 실행으로 확인하지 못한 것은 비고에 "확인하지 못했다"로 적는다.
 
 ## 진행률
 
@@ -43,7 +43,7 @@
 | C7 평가 레코드 | 입력(C2) + 가공 fixtures + 정답 status · verdict · vessel_match · 물을 것 + 라벨러 + 사유 | `evals/schema.py` |
 | C8 환경변수 | .env.example 키 목록 | `.env.example` |
 
-폴더 구성은 [README 레포 구조](../README.md)와 [SDD 1절](Marvia_SDD.md)에 있다.
+폴더 구성은 [README 레포 구조](../../README.md)와 [SDD 1절](../Marvia_SDD.md)에 있다.
 
 ## A. 백엔드 골격과 배포
 
@@ -52,7 +52,7 @@
 | A1 | FastAPI 프로젝트 생성, `GET /health`, `/docs` | 로컬에서 200 | ✅ | |
 | A2 | Pydantic 스키마 C1·C2·C5 코드화 | import 되고 예시 JSON이 검증 통과 | ✅ | |
 | A3 | Dockerfile, docker-compose.yml (api + worker + postgres) | `docker compose up` 한 줄로 전체 기동 | ✅ | MCP는 api 안의 `/mcp`. compose는 api · worker · db(postgres 16) 세 서비스. 서류 사진 OCR 패키지는 api 이미지에만. 배포용 `Dockerfile.railway` 따로 |
-| A4 | Cloud Run 배포 (서비스 1개, `/mcp` 포함), URL 확보 | 외부에서 /health 200, `/mcp` 토큰 없이 401 | 🔁 바뀜 | Cloud Run 대신 Railway에 배포했다 ([ADR 0009](adr/0009-deploy-railway-not-vercel.md)). API `marvia-api`, 화면 `marvia-web`, 배포 서버는 실제 모드(`REPLAY_MODE=false`). 주소와 /health 결과는 `release_manifest.json` `deploy`, 토큰 없는 `/mcp` 401은 [`evidence/mcp-02-deployed-tools.txt`](evidence/mcp-02-deployed-tools.txt). 토큰이 있으면 MCP Host 검사를 꺼서 외부 주소에서도 421로 막히지 않는다(`mcp_server/server.py`) |
+| A4 | Cloud Run 배포 (서비스 1개, `/mcp` 포함), URL 확보 | 외부에서 /health 200, `/mcp` 토큰 없이 401 | 🔁 바뀜 | Cloud Run 대신 Railway에 배포했다 ([ADR 0009](../adr/0009-deploy-railway-not-vercel.md)). API `marvia-api`, 화면 `marvia-web`, 배포 서버는 실제 모드(`REPLAY_MODE=false`). 주소와 /health 결과는 `release_manifest.json` `deploy`, 토큰 없는 `/mcp` 401은 [`evidence/mcp-02-deployed-tools.txt`](../evidence/mcp-02-deployed-tools.txt). 토큰이 있으면 MCP Host 검사를 꺼서 외부 주소에서도 421로 막히지 않는다(`mcp_server/server.py`) |
 | A5 | 구조화 로그 미들웨어 (요청 ID, 모델, 토큰, 지연) | 로그 1건에 4필드 | ✅ | 실패는 `failure stage=… error=…` 한 줄 |
 | A6 | `POST /api/agent` 라우터. 서비스 계층 호출만, LLM SDK import 금지 | 라우터에 openai/anthropic import 없음 | ✅ | |
 | A7 | B/L 형식 검증, 범위 밖 입력 거절 | 잘못된 형식 400, 정상 통과. 부산 외 항만은 unsupported | ✅ | |
@@ -61,7 +61,7 @@
 | A10 | CORS, /mcp 토큰 인증, 비밀값 서버 환경변수만 | 브라우저에서 키 노출 없음, 토큰 없으면 401 | ✅ | 배포 서버는 환경변수 `MCP_TOKEN`으로 인증한다 |
 | A11 | README 실행 절차 (clone → .env → compose up, 10분) | 다른 사람이 처음 클론해서 재현 | ✅ | 키 없이 도는 데모 절차를 로컬과 Docker로 확인했다(처음 3건). 지금 README는 13건(라이브 10 + 평가셋 3) 절차이고, 13건 절차의 실행 확인 기록은 없다. 다른 사람의 재현은 F5 |
 | A12 | `GET /api/history` 라우터. query_log를 session_id로 읽기만 | agent 2회 호출 뒤 같은 세션 조회 시 2건, 다른 세션 0건 | ✅ | |
-| A13 | 배포 환경 trace: 배포 주소로 조회 1건이 Langfuse에 남는지 | 배포 URL 요청의 trace 1건 확인 | ✅ | 배포 서버에서 로그인 사용자 채팅 1건의 Langfuse 트레이스(prompt_version 16)를 확인했다(`release_manifest.json` `deploy.verification`). Langfuse 집계로는 로컬 호출과 배포 호출을 가르지 못한다([EVAL_REPORT](../EVAL_REPORT.md) "가장 큰 약점" 절) |
+| A13 | 배포 환경 trace: 배포 주소로 조회 1건이 Langfuse에 남는지 | 배포 URL 요청의 trace 1건 확인 | ✅ | 배포 서버에서 로그인 사용자 채팅 1건의 Langfuse 트레이스(prompt_version 16)를 확인했다(`release_manifest.json` `deploy.verification`). Langfuse 집계로는 로컬 호출과 배포 호출을 가르지 못한다([EVAL_REPORT](../../EVAL_REPORT.md) "가장 큰 약점" 절) |
 | A14 | release manifest(배포한 이미지 · 커밋 · 프롬프트 버전 · 모델 기록)와 rollback(이전 버전으로 되돌리기) | 한 번 되돌려 보고 /health 200 | 🔶 일부 | `release_manifest.json`에 릴리스마다 커밋 · 배포 · 프롬프트 버전 · 모델 · 되돌리기 절차가 있다. 코드 배포를 실제로 되돌려 본 기록은 없다. 프롬프트 라벨만 되돌린 사례(judge 5 → 4)는 EVAL_REPORT "프롬프트 운영" 절에 있다 |
 
 ## B. MCP 서버와 데이터 소스
@@ -72,12 +72,12 @@
 | B2 | ShipFinder 클라이언트: VesselSearch, VesselPositionSingle. status 코드 매핑(0, 3, 9, 13, 21, 23, 29) | 실제 선박 1척 MMSI 조회 성공(MMSI는 로컬에만) | ✅ | |
 | B3 | 도구 `get_vessel_candidates`: 후보 목록 + 유사도 + last_time. 같은 IMO면 최신 MMSI만 | 동명 선박 검색 시 후보 복수 반환 | ✅ | |
 | B4 | 도구 `get_live_position`: 원본 값과 last_time 반환 (freshness 판정은 C-4가 함) | 실제 선박 1척 조회 | ✅ | |
-| B5 | 해수부 클라이언트: 관제정보(`CntlVssl2`), 선박운항정보(`VsslEtrynd5`). 호출부호 · 선명으로 조회 | 부산항 입항 예정 목록 1회 수신 | ✅ | 배포 서버는 서울 릴레이(`relay/`)를 거친다 ([ADR 0011](adr/0011-mof-seoul-relay.md)) |
+| B5 | 해수부 클라이언트: 관제정보(`CntlVssl2`), 선박운항정보(`VsslEtrynd5`). 호출부호 · 선명으로 조회 | 부산항 입항 예정 목록 1회 수신 | ✅ | 배포 서버는 서울 릴레이(`relay/`)를 거친다 ([ADR 0011](../adr/0011-mof-seoul-relay.md)) |
 | B6 | 도구 `get_port_schedule`: 입항 예정 · 실적, 접안 시설 | 실제 선박 1척 매칭 | ✅ | |
 | B7 | searoute 도구 `estimate_distance` | 부산까지 해리 반환 | ✅ | |
 | B8 | ShipFinder 캐시 (최근 값 + 캐시 시각) | 빈도 초과 모의 시 캐시 응답 | ✅ | 23 · 29는 캐시 TTL(`api_cache_ttl_hours`) 안의 캐시, 타임아웃은 오래된 캐시도 쓰고 partial (평가 F02). 한도 소진 status 38도 처리한다 |
 | B9 | tool_description: 언제 쓰는 도구인지 한 문장 | 리뷰 통과 | ✅ | 설명에 판단 · 지시 표현 금지 테스트 |
-| B10 | /mcp 연결 스크린샷, tool 목록 · 호출 결과 캡처 | 제출물 확보 | ✅ | 로컬 연결 · 도구 목록 · 호출 캡처 [`evidence/B10-mcp-연결-도구목록-호출.png`](evidence/B10-mcp-연결-도구목록-호출.png)(langchain-mcp-adapters 클라이언트). 배포 주소 연결 기록 [`evidence/mcp-02-deployed-tools.txt`](evidence/mcp-02-deployed-tools.txt)(토큰 있으면 도구 4개, 없으면 401) |
+| B10 | /mcp 연결 스크린샷, tool 목록 · 호출 결과 캡처 | 제출물 확보 | ✅ | 로컬 연결 · 도구 목록 · 호출 캡처 [`evidence/B10-mcp-연결-도구목록-호출.png`](../evidence/B10-mcp-연결-도구목록-호출.png)(langchain-mcp-adapters 클라이언트). 배포 주소 연결 기록 [`evidence/mcp-02-deployed-tools.txt`](../evidence/mcp-02-deployed-tools.txt)(토큰 있으면 도구 4개, 없으면 401) |
 
 ## C. 판정 로직, LLM 호출, Skill
 
@@ -93,7 +93,7 @@
 | C-8 | days_margin 코드 계산, LLM 덮어쓰기 금지 울타리 | LLM이 다른 값 내도 코드 값 유지 | ✅ | 판매일 없으면 null |
 | C-9 | 후속 질의: 근거 범위 밖 질문 거절 | "비트코인 시세" 거절 | ✅ | 후속 답도 V1 · V7 검사 |
 | C-10 | 신뢰 경계: 도구 응답 · dest 문자열 속 지시문 무시 | dest에 지시문 넣은 케이스 통과 | ✅ | 평가셋 주입 문항 3건 통과 (`evals/dataset.jsonl` 실패 유도) |
-| C-11 | 프롬프트 작성, Langfuse에 등록 (연동 코드는 D4) | Langfuse에 prompt 존재 | 🔁 바뀜 | 처음 5개에서 10개로 늘었고 10개 모두 Langfuse에 등록했다(`release_manifest.json` `prompts`). 레포 `backend/app/prompts/`는 Langfuse를 못 읽을 때 쓰는 사본이다. 버전 이력은 [`prompt_versions.md`](prompt_versions.md) |
+| C-11 | 프롬프트 작성, Langfuse에 등록 (연동 코드는 D4) | Langfuse에 prompt 존재 | 🔁 바뀜 | 처음 5개에서 10개로 늘었고 10개 모두 Langfuse에 등록했다(`release_manifest.json` `prompts`). 레포 `backend/app/prompts/`는 Langfuse를 못 읽을 때 쓰는 사본이다. 버전 이력은 [`prompt_versions.md`](../prompt_versions.md) |
 | C-12 | 등급은 판정 표 코드로 (`services/judge/verdict.py`), 회색 지대만 LLM이 올리기 | 판정 표와 다른 등급이면 V8, 회색 지대는 표 이상만 | ✅ | 평가 30건 verdict_accuracy 1.0 (`evals/results/a_20261006_2158.json`, 규칙만) |
 
 ## D. 관측, 수집 워커, 평가
@@ -108,22 +108,22 @@
 | D6 | 라벨링: 문항마다 판정자 · 사유. 사후 입항 시각으로 예측 적중 별도 | 30건 라벨 완료 | 🔶 | 30건 모두 판정자 · 사유가 있다. 라벨 날짜(`labeled_at`)와 사후 입항 시각(`actual_arrival`)은 30건 모두 비어 있어 사후 적중은 재지 않았다(`evals/dataset.jsonl`). 없는 상황 4개(판매일 없음 · 도착일 모름 · 여유 0~1일 · 회색 지대) 문항은 평가셋에 없다 |
 | D7 | 베이스라인 (a) 규칙만 | 30건 실행 결과 | ✅ | exact 27/30(`evals/results/a_20261001_1631.json`) → 29/30(`evals/results/a_20261006_2158.json`), 두 실행 모두 verdict_accuracy 1.0 |
 | D8 | 평가 실행기: (a)(b)(c) × 30건, 축 7개 채점 | 결과 표 자동 생성 | ✅ | 결과는 실행마다 새 파일 (`evals/results/<구성>_<시각>.json`) |
-| D9 | LLM-as-judge: 통관 해설 채점 모델 ≠ 생성 모델 | 표본 5건 사람 대조 | ✅ | 사람 대조 5건 중 4건 일치 ([`grader_check_20261001.md`](../evals/results/grader_check_20261001.md)). 지금 채점 모델은 `anthropic/claude-haiku-4.5`(`release_manifest.json` `models.eval_grader`)이고, 생성 모델과 같으면 `evals/judge.py`가 채점을 건너뛴다. 채점 모델을 바꾼 과정은 EVAL_REPORT "평가셋" 절 |
+| D9 | LLM-as-judge: 통관 해설 채점 모델 ≠ 생성 모델 | 표본 5건 사람 대조 | ✅ | 사람 대조 5건 중 4건 일치 ([`grader_check_20261001.md`](../../evals/results/grader_check_20261001.md)). 지금 채점 모델은 `anthropic/claude-haiku-4.5`(`release_manifest.json` `models.eval_grader`)이고, 생성 모델과 같으면 `evals/judge.py`가 채점을 건너뛴다. 채점 모델을 바꾼 과정은 EVAL_REPORT "평가셋" 절 |
 | D10 | 개선 실험: 한 가지만 바꿔 재측정 | KEEP/DISCARD 기록 | ✅ | EVAL_REPORT "개선 전후" 절 표 6건 (KEEP 4, DISCARD 2) |
-| D11 | EVAL_REPORT.md: 평가셋 구성, 베이스라인 비교, 전후 지표, 실패 사례, 판정 방식 · 한계 | 게이트 판정 표시 | ✅ | [EVAL_REPORT.md](../EVAL_REPORT.md) "출시 게이트" 절에 게이트 5개와 판정. 요청당 비용 상한은 $0.005 |
+| D11 | EVAL_REPORT.md: 평가셋 구성, 베이스라인 비교, 전후 지표, 실패 사례, 판정 방식 · 한계 | 게이트 판정 표시 | ✅ | [EVAL_REPORT.md](../../EVAL_REPORT.md) "출시 게이트" 절에 게이트 5개와 판정. 요청당 비용 상한은 $0.005 |
 | D12 | 운영 지표: p50/p95, 요청당 비용, 계약 준수율 | README 지표 표 | ✅ | README "지표" 절과 EVAL_REPORT "운영 지표" 절. 서비스 경로 재측정 6회 p50 1875~2078ms, p95 3579~6288ms, 요청당 $0.002406~0.002808 (`evals/results/b_20261007_2102.json` 외 5개) |
 | D13 | 계약 준수율 100건 이상 측정 (스키마 · V1~V15 통과율) | 100건 이상 실행 결과 파일 | ✅ | gpt-4o-mini 5회 출력 112개 중 위반 2개, 98.2% (`evals/results/b_20261002_1143.json` ~ `b_20261002_1156.json` 5개 파일, `python -m evals.contract_rate`). 같은 30종류를 5번 반복한 출력 단위 값이고, 지금 서비스 모델의 출력 단위 준수율은 재지 않았다(EVAL_REPORT "LLM 출력 계약" 절) |
 | D14 | 재조정 가설 한 줄 (배포 환경 trace를 보고 무엇을 바꾸면 나아질지) | EVAL_REPORT에 한 줄 | ⬜ 남음 | D10의 "한 가지만 바꾸기"가 이 가설을 검증한다. EVAL_REPORT "가장 큰 약점" 절이 가까운 내용이다 |
 
 ## E. 프론트엔드
 
-`web/`(Next.js 16)이다. 처음 계획은 입력 폼 + 결과 화면이었고 실제는 채팅 중심 화면이다. 화면 구성은 [web/README.md](../web/README.md)에 있다.
+`web/`(Next.js 16)이다. 처음 계획은 입력 폼 + 결과 화면이었고 실제는 채팅 중심 화면이다. 화면 구성은 [web/README.md](../../web/README.md)에 있다.
 
 | # | 작업 | 완료 기준 | 상태 | 비고 |
 | --- | --- | --- | --- | --- |
-| E1 | Next.js 프로젝트, Vercel 배포 | URL 확보 | 🔁 바뀜 | 배포는 Vercel이 아니라 Railway `marvia-web` ([ADR 0009](adr/0009-deploy-railway-not-vercel.md)) |
+| E1 | Next.js 프로젝트, Vercel 배포 | URL 확보 | 🔁 바뀜 | 배포는 Vercel이 아니라 Railway `marvia-web` ([ADR 0009](../adr/0009-deploy-railway-not-vercel.md)) |
 | E2 | 입력 폼: B/L(필수), M/H 구분, 판매 예정일(선택), 서류 사진 | 형식 오류 인라인 표시 | 🔁 바뀜 | 입력 폼이 아니라 채팅 입력창(`ChatBar` · `lib/composer.ts`)과 서류 패널(`DocumentPanel`)로 바뀜. 서류는 사진과 PDF |
-| E3 | 조회 진행 표시 (식별 → 위치 → 판정 단계) | 로딩 상태 3단계 | ✅ | `lib/progress.ts`, 단계 표시([specs/chat-progress.md](specs/chat-progress.md)) |
+| E3 | 조회 진행 표시 (식별 → 위치 → 판정 단계) | 로딩 상태 3단계 | ✅ | `lib/progress.ts`, 단계 표시([specs/chat-progress.md](../specs/chat-progress.md)) |
 | E4 | 결과 화면: 판정 배지(fine/watch/act), 할 일, 지도(stale은 흐리게), 화물 카드, 통관 타임라인, 하역 장소 | C1 응답 전 필드 렌더 | ✅ | `VerdictCard` · `MapPanel`/`VesselMap` · `CustomsTimeline` · `VesselCard`. 등급 화면 이름은 순항 · 주의 · 긴급 |
 | E5 | 근거 카드: evidence 목록 (출처, 값, 조회 시각) | 클릭 시 원본 값 | ✅ | `EvidenceCards` |
 | E6 | 되묻기 화면: 후보 + 근거, missing_inputs 입력 폼 → 재요청 | 동명 선박(B01) 케이스 흐름 | ✅ | `CandidatePicker` |
@@ -150,8 +150,8 @@
 | --- | --- | --- | --- | --- |
 | G1 | 서류 사진 1차 | 사진 → OCR(B/L 가림) → LLM이 7칸 채움 | ✅ | 가공 서류 확인, 옆으로 누운 사진도 읽음. PDF도 받는다(첫 2쪽, 글자층 먼저, 열 수 없으면 400 `invalid_pdf`). 서류에서 출항일(etd) 칸도 읽는다 |
 | G3 | 로그인 · 사용자 ID | 간단 로그인, 조회를 사용자에 묶기 | ✅ | 백엔드: 구글 로그인 토큰 확인 · 로그인 필수 · B/L 암호화 · 삭제 3종, 트레이스 user_id. 화면: `LoginScreen`, `lib/auth.ts`. 실제 구글 로그인 동작은 확인하지 못했다 |
-| G4 | 메모리 | 지난 조회로 "이 B/L 다시 볼까요?" 제안 | 🔁 바뀜 | 화물 비서 기억(`/api/memory`, 마이그레이션 014)과 채팅의 "지켜볼까요?" 제안으로 구현했다. 일반 대화에서도 기억을 뽑는다 ([specs/memory.md](specs/memory.md)) |
-| G5 | 등록 · 감시 · 알림 | 등록한 B/L 목록 + 주기 재판정 · 변화 감지 + 다음 접속 때 바뀐 판정 표시 | 🔁 바뀜 | 등록 · 감시는 `/api/watch`와 `worker/watch.py`(재판정은 `WATCH_ENABLED` 기본 꺼짐), 지켜보는 배 위치는 `watch_positions`(마이그레이션 017)에 쌓는다. 알림은 이메일 · 푸시가 아니라 카카오톡 "나에게 보내기"(`/api/kakao/*`). 다음 접속 때 바뀐 판정을 채팅 첫 말로 보여 준다 ([specs/cargo-watch.md](specs/cargo-watch.md)) |
+| G4 | 메모리 | 지난 조회로 "이 B/L 다시 볼까요?" 제안 | 🔁 바뀜 | 화물 비서 기억(`/api/memory`, 마이그레이션 014)과 채팅의 "지켜볼까요?" 제안으로 구현했다. 일반 대화에서도 기억을 뽑는다 ([specs/memory.md](../specs/memory.md)) |
+| G5 | 등록 · 감시 · 알림 | 등록한 B/L 목록 + 주기 재판정 · 변화 감지 + 다음 접속 때 바뀐 판정 표시 | 🔁 바뀜 | 등록 · 감시는 `/api/watch`와 `worker/watch.py`(재판정은 `WATCH_ENABLED` 기본 꺼짐), 지켜보는 배 위치는 `watch_positions`(마이그레이션 017)에 쌓는다. 알림은 이메일 · 푸시가 아니라 카카오톡 "나에게 보내기"(`/api/kakao/*`). 다음 접속 때 바뀐 판정을 채팅 첫 말로 보여 준다 ([specs/cargo-watch.md](../specs/cargo-watch.md)) |
 
 제품 전체의 범위 밖 목록은 [PRD 4절](Marvia_PRD.md)에 있다. 이 리스트의 확장 작업(G)에서 정한 범위는 아래와 같다. 알림은 이메일 · 푸시가 아니라 카카오톡으로(G5), 서류는 사진과 PDF까지(G1) 만들었다.
 
@@ -162,12 +162,12 @@
 
 ## H. 계획 밖 기능 (코드와 마이그레이션이 있는 것만)
 
-작업 ID 없이 만든 기능이다. 근거는 `backend/app/routers/`, `backend/app/db/migrations/`, `web/app/`, [`specs/`](specs/)이다. 완료 기준을 따로 세우지 않았고 동작은 실행으로 확인하지 않았다.
+작업 ID 없이 만든 기능이다. 근거는 `backend/app/routers/`, `backend/app/db/migrations/`, `web/app/`, [`specs/`](../specs/)이다. 완료 기준을 따로 세우지 않았고 동작은 실행으로 확인하지 않았다.
 
 | 기능 | 코드 | 비고 |
 | --- | --- | --- |
 | 대화 목록 (새 대화 · 지난 대화 열기 · 삭제) | `routers/conversations.py`, 마이그레이션 018_conversations | |
-| 채팅 에이전트 · 스트림 | `routers/chat.py`, `services/chat/chat.py` | 웹 검색 도구는 없앴다 ([ADR 0020](adr/0020-remove-web-search-use-skill.md)) |
+| 채팅 에이전트 · 스트림 | `routers/chat.py`, `services/chat/chat.py` | 웹 검색 도구는 없앴다 ([ADR 0020](../adr/0020-remove-web-search-use-skill.md)) |
 | 카카오톡 알림 연결 | `routers/kakao.py`, `clients/kakao.py`, 마이그레이션 016_kakao_links, 022 | 연결 · 시험 발송 · 채팅에서 "지금 보내 줘" |
 | 내 화물 현황표 · 엑셀 받기 | `routers/cargo_sheet.py`, 마이그레이션 019 | 신용장별 묶음 |
 | 품명(goods_name) · 선명 저장 | 마이그레이션 020, 021_cargo_vessel_name | 품명은 채팅 에이전트에만 준다 |
@@ -179,7 +179,7 @@
 
 ## I. 실사용 점검 (항목 32~81)
 
-**실사용 점검 번호**는 서비스를 직접 써 보며 찾은 고칠 점에 붙인 번호다. 작업 ID 대신 이 번호로 일을 받았고, [`prompt_versions.md`](prompt_versions.md), `release_manifest.json`의 change_reason, 커밋 메시지가 같은 번호를 쓴다. 이 절은 32~81번을 적는다.
+**실사용 점검 번호**는 서비스를 직접 써 보며 찾은 고칠 점에 붙인 번호다. 작업 ID 대신 이 번호로 일을 받았고, [`prompt_versions.md`](../prompt_versions.md), `release_manifest.json`의 change_reason, 커밋 메시지가 같은 번호를 쓴다. 이 절은 32~81번을 적는다.
 
 - 32~58은 PR #79, 59~79는 PR #83이고, 80 · 81을 포함해 모두 r7 배포 코드(`0480636`, `release_manifest.json` `code`)에 들어 있다.
 - 비고의 chat-agent · follow-up 번호는 그 변경이 처음 들어간 Langfuse 버전이다. 지금 운영 중인 production 번호는 `release_manifest.json` `prompts`를 따른다.
@@ -215,7 +215,7 @@
 | 78 | 저장된 대화를 다시 열 때 가장 최근 선박 · 화물 답으로 화면을 정해 지도가 사라지지 않게 | `f90501f` | 위와 같음 | ✅ 완료 | |
 | 79 | 채팅 딴소리 구조 수정과 채팅으로 배 감시(`watch_vessel`), chat-agent 14 프롬프트(정리본 3758 → 3030 단어) | `d715999` `00cb06a` | 실행: pytest 2242 passed, tsc 오류 0, verify-contract PASS, e2e 데모 PASS (라이브 SKIP). 지시문 A/B는 EVAL_REPORT 4-2절 | ✅ 완료 | Langfuse chat-agent 14 등록(10-07 17:23 KST) |
 | 80 | 새 대화 첫 질문을 보내는 즉시 활성 대화 · 사이드바 임시 항목으로, 돌아오면 저장될 때까지 다시 열기 | `da0b4dc` | 다시 실행하지 않음 | 🔶 일부 | 이 동작을 검사하는 항목은 `web/scripts/verify.mjs`에 없다 |
-| 81 | 채팅에서 저장한 메모 꺼내 보기 `recall_memo`, 메모 질문은 웹으로 보내지 않음 | `787593a` | `backend/tests/integration/test_chat_recall_memo.py` | ✅ 완료 | chat-agent 15(라벨 v6)에 recall_memo 2줄. 웹 검색 도구는 그 뒤 없앴다 ([ADR 0020](adr/0020-remove-web-search-use-skill.md)) |
+| 81 | 채팅에서 저장한 메모 꺼내 보기 `recall_memo`, 메모 질문은 웹으로 보내지 않음 | `787593a` | `backend/tests/integration/test_chat_recall_memo.py` | ✅ 완료 | chat-agent 15(라벨 v6)에 recall_memo 2줄. 웹 검색 도구는 그 뒤 없앴다 ([ADR 0020](../adr/0020-remove-web-search-use-skill.md)) |
 | 감시 지도 핀 · 클러스터 맞추기 | 배만 지켜보는 배도 화물과 같은 동그라미 알파벳 핀(화물 다음 글자)과 같은 클러스터 · 상세 창으로. 판정 없음은 흰 바탕 회색 점선 핀, 오른쪽 내 화물 목록에는 넣지 않음. 말풍선 · 상세 창 글자 줄바꿈 | `ec506b6` `b93ba50` (PR #85) | web tsc 오류 0. 로컬 가짜 API(모의값 화물 3 · 배 2)로 클러스터 · 점선 핀 · 상세 창 · 말풍선 화면 확인 | 🔶 일부 | 실제 모드 화면은 확인하지 않았다. 69번의 방향 화살표를 바꾼다 |
 | 조회 이력 원본 B/L 검색 | 가린 값(bl_masked)의 * 자리는 아무 글자와 맞는 자리로 보고 보이는 글자끼리 비교해 원본 B/L · 앞뒤 일부로도 찾기. 안내 문구 "B/L 번호 검색" | `f39ac7f` (PR #85) | web tsc 오류 0, 일치 · 불일치 예를 node로 확인 | ✅ 완료 | 원본은 서버 밖으로 나가지 않는다. 가린 값이 같은 다른 화물은 같이 보일 수 있다 |
 
@@ -241,4 +241,4 @@ G3 로그인 ──> G4 메모리 · G5 등록 · 감시
 A4 배포(Railway) ──> B10 MCP 캡처 · E1 화면 배포 연결
 ```
 
-작업을 맡길 때의 지시 형식은 [SDD 10절](Marvia_SDD.md)을 따르고, 각 행의 "완료 기준"을 테스트 조건으로 쓴다.
+작업을 맡길 때의 지시 형식은 [SDD 10절](../Marvia_SDD.md)을 따르고, 각 행의 "완료 기준"을 테스트 조건으로 쓴다.

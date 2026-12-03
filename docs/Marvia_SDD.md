@@ -1,6 +1,6 @@
 # Marvia SDD
 
-구현 명세다. 왜 만드는지와 범위는 [PRD](Marvia_PRD.md), 작업 단위와 완료 기준은 [개발 작업 리스트](Marvia_개발_작업_리스트.md), 결정마다의 이유는 [ADR](adr/README.md)에 있다. 이 문서는 레포 코드 기준이고, 숫자는 원본 파일 경로와 함께 적는다.
+구현 명세다. 왜 만드는지와 범위는 [PRD](team-project/Marvia_PRD.md), 작업 단위와 완료 기준은 [개발 작업 리스트](team-project/Marvia_개발_작업_리스트.md), 결정마다의 이유는 [ADR](adr/README.md)에 있다. 이 문서는 레포 코드 기준이고, 숫자는 원본 파일 경로와 함께 적는다.
 
 ## 요약
 
@@ -26,7 +26,7 @@
 | LLM | OpenRouter 경유. 호출은 `backend/app/services/llm.py` 한 곳 |
 | 금지 | langgraph, RAG(청킹·벡터 검색 후 프롬프트 주입), 라우터에서 LLM SDK import, 프롬프트 문자열 하드코딩 |
 
-**범위:** [PRD](Marvia_PRD.md) 4절의 P0 기능 전부와 P1 서류 사진·PDF 읽기(5.14), 계획 밖에서 더한 기능(5.15~5.20).
+**범위:** [PRD](team-project/Marvia_PRD.md) 4절의 P0 기능 전부와 P1 서류 사진·PDF 읽기(5.14), 계획 밖에서 더한 기능(5.15~5.20).
 
 **용어:** 이 문서 안에서 한 가지 이름으로 쓴다.
 
