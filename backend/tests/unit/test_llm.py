@@ -3,6 +3,7 @@
 확인하는 것: 500·503이면 한 번 더 부르고(429는 test_llm_rate_limit.py), 400 같은 건 바로 올리고, 두 번 다 실패하면 포기한다.
 모델 이름이 claude-로 시작하면 Claude(Anthropic)로 직접, 아니면 OpenRouter로 간다. 보낼 때 모양 바꾸기와 답 읽기도 본다.
 """
+import json
 from types import SimpleNamespace
 
 import anthropic
@@ -210,6 +211,45 @@ def test_claude_request_shape(monkeypatch):
     assert sent["output_config"] == {"format": {"type": "json_schema", "schema": schema}, "effort": "low"}
     assert sent["max_tokens"] == llm.ANTHROPIC_MAX_TOKENS
     assert not any(key.startswith("_") for key in sent)  # 호출별 상한·생각 강도는 API에 보내지 않는다
+
+
+def _nodes(schema):
+    """스키마 안의 모든 dict 칸을 꺼낸다."""
+    if isinstance(schema, dict):
+        yield schema
+        for value in schema.values():
+            yield from _nodes(value)
+    elif isinstance(schema, list):
+        for value in schema:
+            yield from _nodes(value)
+
+
+@pytest.mark.parametrize("name", ["JUDGE_SCHEMA", "PICK_SCHEMA", "FOLLOW_UP_SCHEMA", "DOC_EXTRACT_SCHEMA",
+                                  "MEMORY_SCHEMA", "TITLE_SCHEMA", "GRADE_SCHEMA", "CHAT_ROUTE_SCHEMA",
+                                  "CHAT_AGENT_SCHEMA", "PORT_MATCH_SCHEMA"])
+def test_claude_schema_has_no_enum_with_type_list(monkeypatch, name):
+    """실측(12-03 실제 호출): Claude 구조화 출력은 type이 ["string", "null"]인 칸에 enum을 달면 400으로 거절한다
+    ("Enum value 'fine' does not match declared type"). 보낼 때 그런 칸을 anyOf(값 목록 | null)로 바꾼다.
+    공용 스키마는 OpenRouter 길도 쓰므로 원본은 그대로 둔다."""
+    fake = _use_claude(monkeypatch, _claude_reply(_text_block("{}")))
+    schema = getattr(llm, name)
+    before = json.dumps(schema, sort_keys=True)
+    llm.chat([{"role": "user", "content": "x"}], model="claude-haiku-5-5", response_format={
+        "type": "json_schema", "json_schema": {"name": name, "strict": True, "schema": schema}})
+    sent = fake.sent[0]["output_config"]["format"]["schema"]
+    assert not [n for n in _nodes(sent) if "enum" in n and isinstance(n.get("type"), list)]
+    assert json.dumps(schema, sort_keys=True) == before
+
+
+def test_claude_schema_nullable_enum_becomes_any_of(monkeypatch):
+    fake = _use_claude(monkeypatch, _claude_reply(_text_block("{}")))
+    schema = {"type": "object", "additionalProperties": False, "required": ["verdict"], "properties": {
+        "verdict": {"type": ["string", "null"], "enum": ["fine", "act", None], "description": "등급"}}}
+    llm.chat([{"role": "user", "content": "x"}], model="claude-haiku-5-5", response_format={
+        "type": "json_schema", "json_schema": {"name": "x", "strict": True, "schema": schema}})
+    verdict = fake.sent[0]["output_config"]["format"]["schema"]["properties"]["verdict"]
+    assert verdict == {"description": "등급",
+                       "anyOf": [{"type": "string", "enum": ["fine", "act"]}, {"type": "null"}]}
 
 
 def test_claude_answer_reads_blocks_by_type(monkeypatch):

@@ -259,6 +259,26 @@ def _json_object(text: str | None) -> dict:
     return value if isinstance(value, dict) else {}
 
 
+def _claude_schema(node):
+    """구조화 출력 스키마를 Claude가 받는 모양으로 바꾼 사본을 돌려준다. 원본(OpenRouter 길과 공용)은 건드리지 않는다.
+
+    실측(12-03 실제 호출): type이 ["string", "null"]이고 enum이 달린 칸을 Claude는 400으로 거절한다
+    ("Enum value 'fine' does not match declared type"). 그런 칸은 anyOf(값 목록 | null)로 바꾼다. 받는 값은 같다.
+    """
+    if isinstance(node, list):
+        return [_claude_schema(v) for v in node]
+    if not isinstance(node, dict):
+        return node
+    out = {k: _claude_schema(v) for k, v in node.items()}
+    types = out.get("type")
+    if "enum" in out and isinstance(types, list) and "null" in types:
+        base = [t for t in types if t != "null"]
+        values = [v for v in out.pop("enum") if v is not None]
+        del out["type"]
+        out["anyOf"] = [{"type": base[0] if len(base) == 1 else base, "enum": values}, {"type": "null"}]
+    return out
+
+
 def _claude_request(kwargs: dict, effort: str | None) -> dict:
     """chat()이 모은 OpenAI 형식 요청을 Claude Messages API 요청으로 바꾼다.
 
@@ -266,7 +286,8 @@ def _claude_request(kwargs: dict, effort: str | None) -> dict:
       캐시 최소 길이(Haiku 5.5는 512토큰)보다 짧은 지시문은 표시가 있어도 캐시되지 않을 뿐 오류는 없다 (claude-api 문서)
     - assistant의 tool_calls는 tool_use 블록으로, role=tool 결과는 이어진 것끼리 user 메시지 하나의 tool_result 블록으로 묶는다
     - Claude가 낸 답(_claude_content가 있는 assistant)은 원본 블록을 그대로 보낸다. 생각 블록을 빼면 오류다 (Haiku 5.5 문서)
-    - response_format(json_schema) → output_config.format, tool_choice "none" → {"type": "none"}, effort → output_config.effort
+    - response_format(json_schema) → output_config.format(_claude_schema로 바꾼 사본), tool_choice "none" → {"type": "none"},
+      effort → output_config.effort
     """
     system_parts: list[str] = []
     messages: list[dict] = []
@@ -305,7 +326,7 @@ def _claude_request(kwargs: dict, effort: str | None) -> dict:
     output_config: dict = {}
     response_format = kwargs.get("response_format")
     if response_format and response_format.get("type") == "json_schema":
-        output_config["format"] = {"type": "json_schema", "schema": response_format["json_schema"]["schema"]}
+        output_config["format"] = {"type": "json_schema", "schema": _claude_schema(response_format["json_schema"]["schema"])}
     if effort:
         output_config["effort"] = effort
     if output_config:
