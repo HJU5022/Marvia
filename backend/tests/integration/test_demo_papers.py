@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[3]
 RECORDING = ROOT / "evals" / "fixtures" / "replay" / "llm" / "marvia-judge.json"
 CASES = make_demo.load_papers()
 # 키·DB·MCP 서버 없이 돈다. Dockerfile이 MCP_URL을 박아 두므로 같이 지운다 (test_demo.py와 같은 목록)
-KEYS = ("LLM_MODEL", "OPENROUTER_API_KEY", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY",
+KEYS = ("LLM_MODEL", "OPENROUTER_API_KEY", "ANTHROPIC_API_KEY", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY",
         "DATABASE_URL", "SHIPFINDER_KEY", "UNIPASS_KEY", "DATA_GO_KR_KEY", "MCP_URL")
 
 

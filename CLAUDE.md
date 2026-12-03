@@ -54,7 +54,7 @@ B/L 번호와 판매 예정일을 받아 "내 화물, 지금 신경 써야 하�
 - 판정 흐름에서 LLM이 만드는 것은 셋뿐이다: 복수 후보 중 선박 선택(confidence 포함), 2층 판정의 설명(reasons, conflicts, actions, answer, 통관 해설), 후속 질문 답. 나머지는 코드다. llm.py는 이 밖에 채팅 답(services/chat/chat.py), 서류 사진 칸 추출(doc-extract), 대화 제목, 기억 뽑기(memory-write), 항구 매칭(port-match)도 부르지만 등급·days_margin·신호 같은 판정 값은 여전히 코드가 정한다
 - 등급(verdict)은 코드가 판정 표로 정한다. LLM은 act를 가르는 신호가 unknown인 회색 지대에서만 표 등급 이상으로 올릴 수 있다 (services/judge/verdict.py, 재료는 skills/cargo-verdict/rules.md)
 - 결정마다 권한자는 하나다. 결정은 backend/ 코드, 재료(임계값·목록·표)는 rules.md 프론트매터, 도메인 지식과 결과 설명법은 SKILL.md, 입력 필드 뜻·Skill 사용처·근거와 보안 규칙·출력 규칙은 프롬프트. 같은 판정 문장을 두 곳에 쓰지 않는다
-- 모든 외부 호출(UNI-PASS, ShipFinder, 해수부, searoute, OpenRouter, Vertex AI)은 타임아웃, 재시도 2회, 최종 실패 시 partial 경로가 있어야 한다 (SDD 8절 표). MCP 도구는 예외를 던지지 않고 {error: {code, message, retryable}}을 돌려준다 (SDD 3.4)
+- 모든 외부 호출(UNI-PASS, ShipFinder, 해수부, searoute, OpenRouter, Anthropic)은 타임아웃, 재시도 2회, 최종 실패 시 partial 경로가 있어야 한다 (SDD 8절 표). MCP 도구는 예외를 던지지 않고 {error: {code, message, retryable}}을 돌려준다 (SDD 3.4)
 - 모든 도구 응답에 source와 fetched_at을 붙이고 evidence로 남긴다
 - LLM 출력은 검증 규칙(validate.py V1~V7·V9~V15, 라우터 V8)을 통과해야 한다. 위반은 3단계 재시도 뒤 판정 표 등급 + 고정 문구로 partial 폴백. failed는 통관 정보를 못 가져왔을 때만 (SDD 5.7)
 - LLM 호출과 MCP 도구 호출마다 Langfuse span을 남긴다. user_id, session_id, model, tokens, latency, cost, retry_count, prompt_version (SDD 5.11)

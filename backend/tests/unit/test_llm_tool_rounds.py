@@ -150,6 +150,28 @@ def test_single_round_usage_is_unchanged(monkeypatch):
     assert recorded[0].prompt_tokens == 7 and recorded[0].cost is None
 
 
+def test_claude_blocks_and_effort_ride_along_the_tool_loop(monkeypatch):
+    """Claude 답(raw_content)은 다음 라운드의 assistant 메시지에 원본 블록으로 실려 가고(생각 블록을 고치지 않고 되돌려 보내기),
+    생각 강도(effort)는 도구 라운드 내내 같은 값으로 간다. OpenRouter 답(raw_content 없음)에는 칸 자체가 없다."""
+    sent, kwargs_seen = [], []
+    raw = [object(), object()]  # SDK 블록 대신. 같은 물건이 그대로 가는지만 본다
+    first = llm.LLMResult(content=None, tool_calls=[{"id": "tu1", "name": "get_live_position", "arguments": "{}"}],
+                          model="claude-haiku-5-5", raw_content=raw)
+    replies = [first, _text(json.dumps(ANSWER, ensure_ascii=False))]
+
+    def fake_chat(messages, **kwargs):
+        sent.append([dict(m) for m in messages])
+        kwargs_seen.append(kwargs)
+        return replies[len(sent) - 1]
+
+    monkeypatch.setattr(llm, "chat", fake_chat)
+    llm._ask_json("marvia-follow-up", "질문", "follow_up", llm.FOLLOW_UP_SCHEMA, llm.FollowUpOutput,
+                  "claude-haiku-5-5", tools=TOOLS, run_tool=lambda name, args: {"sog": 12.3}, effort="low")
+    assistant = sent[1][-2]
+    assert assistant["role"] == "assistant" and assistant["_claude_content"] is raw
+    assert [k["effort"] for k in kwargs_seen] == ["low", "low"]
+
+
 def test_tool_call_extra_content_is_sent_back(monkeypatch):
     """Vertex 실험: Gemini 3.x는 도구 호출마다 thought_signature(extra_content)를 주고, 결과를 돌려줄 때 그대로 되돌려 받는다.
     없으면 HTTP 400. 값이 없는 제공사(OpenRouter 등)는 칸 자체를 넣지 않는다."""

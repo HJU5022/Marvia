@@ -1,0 +1,33 @@
+# 0022. LLM 길을 OpenRouter와 Claude 직접 두 개로 두고, 서비스 모델을 Claude Haiku 5.5로 바꾼다
+
+상태: 채택 (2026-12-03). 이 모델로 잰 평가는 아직 없다. 재면 결과 절에 적는다.
+
+## 맥락
+- OpenRouter 잔액을 계속 채우기 어렵다. Vertex AI 길은 GCP 크레딧(2026-12-09 종료)에 기대고 있었다.
+- 개발은 Claude 구독으로 하지만 구독 로그인은 서비스에 쓸 수 없다. 제품을 만드는 개발자는 API 키를 쓴다 (Claude Code 법적 고지, 2026-12-03 확인).
+
+## 결정
+- 모델 이름이 `claude-`로 시작하면 서버가 Anthropic API를 공식 SDK(`anthropic`)로 직접 부른다. 키는 `ANTHROPIC_API_KEY`(Console API 키, 사용 한도를 건다). 그 밖의 이름은 지금처럼 OpenRouter로 간다 (`backend/app/services/llm.py` `_call_once`, `_call_claude`).
+- 클라이언트는 키와 주소를 코드가 명시해 만든다. 환경에 다른 Anthropic 로그인 정보나 주소가 있어도 따라가지 않는다 (`_anthropic_client`).
+- Vertex AI 길(`vertex/`)과 google-auth 의존성은 지웠다.
+- 서비스 모델(`LLM_MODEL`)은 `claude-haiku-5-5`로 한다.
+- 대화 안의 메시지 모양은 OpenAI 형식 그대로 두고, Claude로 보낼 때만 바꾼다 (`_claude_request`). 도구를 부른 Claude 답은 원본 블록(생각 블록 포함)을 다음 라운드에 고치지 않고 보낸다.
+- 지시문과 Skill 문서(system)에 캐시 표시를 단다. 짧게 고르거나 옮겨 적는 호출 6개(배 고르기, 서류 칸, 기억, 제목, 의도, 항구)는 생각 강도 low, 나머지는 모델 기본값(medium)이다 (`llm_config.LOW_EFFORT`).
+- 안전 거절(`stop_reason: refusal`)은 `LLMError(kind="refusal")`로 올리고 다시 묻지 않는다. 과부하 529는 500·503처럼 한 번 더 부른다.
+- Anthropic은 응답에 금액을 주지 않아 토큰×단가로 계산해 Langfuse에 남긴다 (`llm_config.CLAUDE_PRICES`).
+- 평가 채점 모델(`EVAL_GRADER_MODEL`)은 서비스 모델과 다른 회사 모델을 OpenRouter로 쓴다.
+
+## 대안
+- OpenRouter로 Claude 부르기: 코드는 그대로지만 OpenRouter 잔액에 계속 기댄다.
+- Claude 길만 두고 OpenRouter 지우기: 다른 회사 채점 모델과 비교 모델을 부를 길이 없어진다.
+- Claude 구독 로그인으로 서비스 부르기: 약관상 안 된다.
+
+## 결과
+- 좋아진 것: OpenRouter 잔액 없이 서비스가 돈다. Vertex 길이 빠져 호출 코드가 하나 줄었다.
+- 대가: 지금까지 Gemini·GPT로 잰 평가 숫자([EVAL_REPORT.md](../../EVAL_REPORT.md))는 이 모델의 숫자가 아니다. 다시 잰다. 토큰을 세는 법이 모델마다 달라 하루 토큰 한도(`DAILY_TOKENS_PER_USER`)도 실측 뒤 다시 본다.
+- 측정: 아직 없음.
+
+## 근거
+- `backend/app/services/llm.py`, `backend/app/services/llm_config.py`, `backend/tests/unit/test_llm.py`
+- claude-api 문서: Haiku 5.5 이전 안내(생각 블록 되돌리기, effort, refusal), 프롬프트 캐시, 오류 코드 529
+- 대체한 결정: [0012](0012-service-model-gemini-flash-lite.md)

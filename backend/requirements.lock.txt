@@ -9,6 +9,7 @@ PyYAML==6.0.3
 Pygments==2.21.0
 annotated-doc==0.0.5
 annotated-types==0.8.0
+anthropic==2.16.0
 antlr4-python3-runtime==4.9.3
 anyio==4.15.1
 attrs==26.1.0
@@ -19,12 +20,12 @@ charset-normalizer==3.5.1
 click==8.5.0
 colorlog==6.12.0
 cryptography==50.0.1
+docstring_parser==0.18.0
 et_xmlfile==2.0.0
 fastapi==0.141.1
 flatbuffers==25.12.19
 freezegun==1.5.5
 geojson==3.3.0
-google-auth==2.58.1
 googleapis-common-protos==1.75.4
 h11==0.16.0
 httpcore2==2.13.1
@@ -63,8 +64,6 @@ pluggy==1.6.0
 protobuf==7.36.2
 psycopg-binary==3.3.6
 psycopg==3.3.6
-pyasn1==0.6.4
-pyasn1_modules==0.4.2
 pyclipper==1.4.0
 pycountry==26.2.16
 pycparser==3.0

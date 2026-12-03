@@ -1,6 +1,6 @@
 # 0012. 서비스 모델을 gpt-4o-mini에서 gemini-3.5-flash-lite로 바꿨다
 
-상태: 채택
+상태: 대체됨 → [0022](0022-two-llm-paths-claude-haiku.md). 2026-12-03 서비스 모델을 `claude-haiku-5-5`(Claude 직접)로 바꾸기로 했다. 아래는 그 전 결정의 기록이다.
 
 ## 맥락
 서비스 모델은 처음 `openai/gpt-4o-mini`(OpenRouter)였다. 판정 평가셋 30건에서 후보 모델을 비교했다.

@@ -117,7 +117,7 @@ flowchart TD
     MCP --> MOF["해수부 공공데이터<br/>입항 예정 / 실적"]
     MCP --> SR["searoute<br/>남은 거리"]
     MOF -.->|"서울 릴레이 relay/<br/>Cloud Run"| GOV["apis.data.go.kr"]
-    LLM --> OR["OpenRouter / Vertex"]
+    LLM --> OR["OpenRouter / Anthropic(Claude 직접)"]
 
     API --> DB[("Postgres<br/>Supabase 운영 / 로컬 postgres 16")]
     WRK["worker/<br/>collector, watch"] --> DB
@@ -228,7 +228,7 @@ curl -s -X POST localhost:8000/api/agent -H 'content-type: application/json' \
 
 **라이브 데모 10건** (시나리오는 `scripts/demo/demo_live.py`의 `SPECS`, 펼친 문항은 `evals/fixtures/demo_live.jsonl`)
 
-아래 기대 결과는 `.env`에 `LLM_MODEL`과 `OPENROUTER_API_KEY`를 넣었을 때다. 라이브 데모에는 녹화 답이 없어서 키 없이 부르면 등급은 표대로 나오지만 상태가 `partial`이고 설명 문장 자리에 "설명 문장은 만들지 못했습니다" 안내가 붙는다. 틀린 설명을 그럴듯하게 보이지 않게 한 것이다.
+아래 기대 결과는 `.env`에 `LLM_MODEL`과 그 키(`OPENROUTER_API_KEY`, Claude 모델이면 `ANTHROPIC_API_KEY`)를 넣었을 때다. 라이브 데모에는 녹화 답이 없어서 키 없이 부르면 등급은 표대로 나오지만 상태가 `partial`이고 설명 문장 자리에 "설명 문장은 만들지 못했습니다" 안내가 붙는다. 틀린 설명을 그럴듯하게 보이지 않게 한 것이다.
 
 | B/L | 시나리오 | 켜지는 신호 | 기대 결과 |
 |---|---|---|---|
@@ -269,13 +269,13 @@ curl http://localhost:8000/health        # {"status":"ok","db":"ok"}. DB가 끊�
 | `UNIPASS_KEY` | 관세청 UNI-PASS 오픈API | B/L 조회 불가 |
 | `SHIPFINDER_KEY` | ShipFinder 스타터 키 | 선박 검색·위치 조회 불가 |
 | `DATA_GO_KR_KEY` | 공공데이터포털. 해수부 관제정보·선박운항정보 활용신청 | 입항 예정·실적 조회 불가 |
-| `OPENROUTER_API_KEY` / `LLM_MODEL` | openrouter.ai / 서비스 모델 이름 (`google/gemini-3.5-flash-lite`) | `partial`: 판정 표 등급만 나오고 설명 문장 없음 (평가셋 데모는 녹화 답) |
+| `OPENROUTER_API_KEY` / `ANTHROPIC_API_KEY` / `LLM_MODEL` | openrouter.ai / Anthropic Console API 키(모델 이름이 `claude-`로 시작할 때) / 서비스 모델 이름 (`google/gemini-3.5-flash-lite`, Claude로 바꾸면 `claude-haiku-5-5`) | `partial`: 판정 표 등급만 나오고 설명 문장 없음 (평가셋 데모는 녹화 답) |
 | `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` | Langfuse 프로젝트 설정 | 트레이스 없음 |
 | `MCP_TOKEN` | 랜덤 문자열 (`python -c "import secrets; print(secrets.token_urlsafe(24))"`) | `/mcp`가 인증 없이 열린다. 배포에서는 반드시 채운다 |
 | `BL_ENCRYPTION_KEY` | `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`로 한 번 만들고 모든 환경에 같은 값 | B/L 원본을 저장하지 않는다. 잃어버리면 저장된 B/L을 다시 열 수 없다 |
 | `SUPABASE_URL` | Supabase 프로젝트 주소 | 로그인이 꺼진다. **채우면 로그인이 필수**가 되어 토큰 없는 `/api/agent` 요청은 401이다. 키 없이 돌릴 때는 비워 둔다 |
 
-나머지 키(기억 모델, 하루 토큰 한도, 회원 정보 암호화, 카카오, 해수부 릴레이, OCR, Vertex)는 [.env.example](./.env.example) 주석에 이름과 설명이 있다.
+나머지 키(기억 모델, 하루 토큰 한도, 회원 정보 암호화, 카카오, 해수부 릴레이, OCR)는 [.env.example](./.env.example) 주석에 이름과 설명이 있다.
 
 ### 화면, MCP, 테스트, 평가
 
@@ -353,7 +353,7 @@ CLI는 연결한 폴더 전체를 올린다. web에 `--path-as-root`가 없으�
 |---|---|
 | Backend | FastAPI, Pydantic v2, Docker, Google Cloud Run 서울 (2차 제출 때는 Railway `marvia-api`) |
 | Frontend | Next.js 16, React 19, MapLibre 지도, Vercel (2차 제출 때는 Railway `marvia-web`) |
-| LLM | OpenRouter. 서비스 모델 `google/gemini-3.5-flash-lite`, 비교 모델 `openai/gpt-4o-mini`(이전 서비스 모델)·`qwen/qwen3-235b-a22b-2507`. 구조화 출력. `llm.py`에 Vertex(`vertex/` 접두) 경로도 있다 |
+| LLM | OpenRouter, 그리고 모델 이름이 `claude-`로 시작하면 Anthropic API 직접(공식 SDK). 배포된 서비스 모델 `google/gemini-3.5-flash-lite`, 비교 모델 `openai/gpt-4o-mini`(이전 서비스 모델)·`qwen/qwen3-235b-a22b-2507`. 2026-12-03 서비스 모델을 `claude-haiku-5-5`로 바꾸기로 했다(재측정 전, [ADR 0022](docs/adr/0022-two-llm-paths-claude-haiku.md)). 구조화 출력 |
 | 도구 | FastMCP (Streamable HTTP), ShipFinder, 해수부 공공데이터, searoute |
 | 데이터 | Supabase(배포 DB·로그인), 로컬은 PostgreSQL 16 |
 | 관측·평가 | Langfuse (Trace, Prompt, Dataset) |

@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 from dataclasses import replace
 from datetime import datetime, date, timezone
@@ -14,20 +13,6 @@ from backend.app.services.judge import guard
 from backend.app.services.judge.signals import needs_broker
 from backend.app.services.llm_config import JUDGE_CUSTOMS_EXCLUDE, STAGE_SUSPECT
 from backend.app.services.llm_types import LLMResult
-
-def _vertex_thinking() -> dict | None:
-    """VERTEX_THINKING_BUDGET이 있으면 Gemini의 생각(thinking) 토큰 상한을 요청에 붙인다. 없으면 None(모델 기본값).
-
-    평가: Gemini 2.5 Flash는 답 전에 호출당 평균 1,863토큰을 생각에 써서 정상 질문 평균 10.1초였다
-    (gpt-4o-mini 3.3초). 0이면 생각을 끈다. 실측 1회: 생각 597 → 0토큰, 5.3초 → 1.1초.
-    OpenAI 형식의 reasoning_effort="none"은 Vertex가 400으로 거부해서(high·low·max·medium·minimal만 받음)
-    Google 전용 칸 thinking_config를 쓴다. 이 SDK 호출에서는 extra_body 안에 한 겹 더 extra_body로 넣어야
-    Vertex에 전달된다 (Vertex AI "OpenAI 라이브러리 사용" 문서 형식, 실측으로 확인).
-    """
-    budget = os.environ.get("VERTEX_THINKING_BUDGET")
-    if budget is None or budget == "":
-        return None
-    return {"extra_body": {"google": {"thinking_config": {"thinking_budget": int(budget)}}}}
 
 def _status_kind(status: int) -> str:
     """HTTP 상태 코드를 LLMError.kind로 바꾼다."""
@@ -104,7 +89,7 @@ def _loose_json(content: str | None, output_model: type[BaseModel]) -> str | Non
 def _summed(rounds: list[LLMResult]) -> LLMResult:
     """도구 고리 여러 라운드의 chat() 결과를 하나로 합친다 (점검: Langfuse에 마지막 라운드 토큰만 남았다).
     본문·도구 호출·모델·finish_reason·request_id는 마지막 라운드 것이고, 토큰·캐시 토큰·비용은 모든 라운드의 합이다.
-    값을 하나도 안 준 칸(None)은 합도 None으로 둔다(Vertex는 cost를 안 준다). 재시도 수는 라운드마다의 재시도(attempts-1)를 더한다.
+    값을 하나도 안 준 칸(None)은 합도 None으로 둔다(단가표에 없는 Claude 모델은 cost가 없다). 재시도 수는 라운드마다의 재시도(attempts-1)를 더한다.
     지연은 마지막 시도의 것을 그대로 둔다 (LLMResult.latency_ms 정의). 한 라운드면 그 결과를 그대로 돌려준다."""
     if len(rounds) == 1:
         return rounds[0]

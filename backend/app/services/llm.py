@@ -1,6 +1,6 @@
 """LLM 호출은 이 파일 하나로 모읍니다 (작업 C-6, SDD 1.1).
 
-라우터나 UI 코드가 openai를 직접 import하지 않게 하세요.
+라우터나 UI 코드가 openai·anthropic을 직접 import하지 않게 하세요.
 3차에서 이 파일 내부만 갈아끼우면 나머지는 그대로 돌아갑니다.
 
 여기서 책임지는 것:
@@ -9,7 +9,7 @@
   - Langfuse 트레이스 남기기            ← _ask_json()이 호출마다 generation 하나 (observability/langfuse.py, SDD 5.11)
 
 지금 있는 것:
-  chat()   OpenRouter(또는 Vertex AI)에 한 번 묻는다. 과부하·한도(503·429)면 한 번 더 묻는다
+  chat()   OpenRouter 또는 Anthropic(Claude)에 한 번 묻는다. 과부하·한도(503·529·429)면 한 번 더 묻는다
   judge()            2층 판정. 프롬프트(Langfuse) + skills/ 문서 + 코드가 모은 자료를 주고 판정 JSON을 받는다 (SDD 4.1 7단계, 5.6)
   pick_vessel()      이름 같은 후보가 여럿일 때 어느 배인지 고른다 (SDD 5.5, C-5)
   answer_follow_up() 판정 뒤 후속 질문에 근거 안에서만 답한다 (C-9)
@@ -23,13 +23,11 @@
   EVAL_GRADER_MODEL   평가 채점자. 통관 해설 채점(grade_customs)만. 채점받는 모델과 달라야 한다 (전 JUDGE_MODEL.
                       판정 함수 judge()와 헷갈려서 바꿈)
 
-어디로 보내나 (모델 이름 앞머리로 가른다):
-  "vertex/"로 시작   Vertex AI (GCP 크레딧). 예: LLM_MODEL=vertex/google/gemini-2.5-flash
-                     키 대신 `gcloud auth application-default login` 로그인 정보(ADC)를 쓴다.
-                     Cloud Run에서는 서비스 계정에 Vertex AI 사용자 권한이 있어야 한다
-                     VERTEX_THINKING_BUDGET=0이면 Gemini가 생각 없이 바로 답한다. 비우면 모델 기본값 (_vertex_thinking)
-  그 밖             OpenRouter. 예: LLM_MODEL=openai/gpt-4o-mini
-  개발 중엔 크레딧(vertex/)으로 돌리고, 최종 테스트 때.env 한 줄만 되돌리려고 두 길을 같이 둔다.
+어디로 보내나 (모델 이름 앞머리로 가른다, 12-03 결정: 길 두 개):
+  "claude-"로 시작   Anthropic API를 공식 SDK로 직접 부른다. 키는 ANTHROPIC_API_KEY(Console API 키).
+                     예: LLM_MODEL=claude-haiku-5-5. 대화 안의 모양은 OpenAI 형식 그대로 두고 보낼 때만 바꾼다 (_claude_request)
+  그 밖             OpenRouter. 키는 OPENROUTER_API_KEY. 예: LLM_MODEL=openai/gpt-4o-mini
+  Vertex AI 길(vertex/)은 GCP 크레딧이 끝나(12-09) 지웠다.
 """
 from __future__ import annotations
 
@@ -44,6 +42,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Callable
 
+import anthropic
 import openai
 from openai import OpenAI
 from pydantic import BaseModel, ValidationError
@@ -57,17 +56,20 @@ from backend.app.schemas.customs import CustomsRecord
 from backend.app.schemas.signals import SignalSet
 from backend.app.services.judge import guard  # 통관 단계명 주입 거르기 (_clean_customs)
 from backend.app.services.llm_config import (
+    ANTHROPIC_MAX_TOKENS,
+    ANTHROPIC_PREFIX,
+    ANTHROPIC_URL,
     BASE_URL,
+    CACHE_WRITE_RATE,
+    CLAUDE_PRICES,
     CUT_FINISH_REASONS,
+    LOW_EFFORT,
     MAX_ATTEMPTS,
     MAX_TOOL_ROUNDS,
     QUEUE_WAIT_SEC,
     RATE_LIMIT_ATTEMPTS,
     RATE_LIMIT_MAX_WAIT_SEC,
     REPLAY_LLM_DIR,
-    VERTEX_PREFIX,
-    VERTEX_SCOPES,
-    VERTEX_URL,
 )
 from backend.app.services.llm_types import LLMAnswer, LLMError, LLMFormatError, LLMResult, _DeadlineExceeded
 from backend.app.services.llm_schemas import (
@@ -109,7 +111,6 @@ from backend.app.services.llm_support import (
     _replay_matches,
     _status_kind,
     _summed,
-    _vertex_thinking,
     container_tokens,
     hide_containers,
 )
@@ -131,44 +132,25 @@ def _client() -> OpenAI:
     return OpenAI(base_url=BASE_URL, api_key=key, timeout=TIMEOUT_SEC, max_retries=0)
 
 
-# google-auth 자격 증명과 프로젝트. 처음 한 번만 읽고, 토큰(1시간짜리)이 만료되면 refresh만 한다
-_vertex_creds = None
-_vertex_project: str | None = None
+def _anthropic_client() -> anthropic.Anthropic:
+    """Claude 직접 길의 클라이언트. _client()와 같은 규칙: 키는 부를 때 읽고, 재시도는 chat()만 하며(max_retries=0),
+    키가 없으면 LLMError로 올려 라우터가 partial로 돌려준다.
 
-
-def _vertex_client() -> OpenAI:
-    """Vertex AI의 OpenAI 형식 주소로 가는 클라이언트. API 키 자리에 Google 액세스 토큰을 넣는다.
-
-    google.auth는 여기서만 import한다. OpenRouter만 쓰는 사람은 google-auth가 없어도 서버가 뜬다.
-    로그인 정보가 없거나 토큰을 못 받으면 _client()와 같이 LLMError로 올린다 (partial 경로).
+    api_key를 명시해 넘긴다: SDK는 키를 안 주면 ANTHROPIC_AUTH_TOKEN·프로필 같은 다른 로그인 정보도 찾는데, 서비스는
+    Console API 키만 쓴다 (12-03 결정: 구독 인증은 개발에만). 주소도 ANTHROPIC_URL로 고정한다 (llm_config 주석).
     """
-    global _vertex_creds, _vertex_project
-    import google.auth
-    import google.auth.exceptions
-    import google.auth.transport.requests
-
-    try:
-        if _vertex_creds is None:
-            # 프로젝트는 GOOGLE_CLOUD_PROJECT가 있으면 그것, 없으면 ADC에 기록된 quota project (google.auth.default 순서)
-            _vertex_creds, _vertex_project = google.auth.default(scopes=VERTEX_SCOPES)
-        if not _vertex_creds.valid:
-            _vertex_creds.refresh(google.auth.transport.requests.Request())
-    except google.auth.exceptions.GoogleAuthError as e:
-        raise LLMError(f"Vertex AI 로그인 정보 없음 또는 토큰 발급 실패: {type(e).__name__}", kind="auth") from e
-
-    if not _vertex_project:
-        raise LLMError("Vertex AI 프로젝트를 모릅니다. GOOGLE_CLOUD_PROJECT를 넣거나 gcloud로 ADC를 다시 만드세요",
-                       kind="auth")
-    return OpenAI(base_url=VERTEX_URL.format(project=_vertex_project), api_key=_vertex_creds.token,
-                  timeout=TIMEOUT_SEC, max_retries=0)
+    key = os.environ.get("ANTHROPIC_API_KEY")
+    if not key:
+        raise LLMError("ANTHROPIC_API_KEY가 없습니다")
+    return anthropic.Anthropic(api_key=key, base_url=ANTHROPIC_URL, timeout=TIMEOUT_SEC, max_retries=0)
 
 
-def _create_with_deadline(client: OpenAI, kwargs: dict, extra_body: dict | None, timeout: float | None = None):
-    """요청 하나를 별도 스레드에서 보내고, 최대 TIMEOUT_SEC초만 기다린다.
+def _run_with_deadline(send: Callable[[], object], timeout: float | None = None):
+    """send()를 별도 스레드에서 부르고, 최대 timeout(없으면 TIMEOUT_SEC)초만 기다린다.
 
     왜 SDK timeout만으로 안 되나: httpx timeout은 연결·읽기 구간별 상한이라 "한 번에 이만큼 조용하면" 끊는다.
     OpenRouter는 비스트리밍 요청에서 모델이 생각하는 동안 연결을 살려 두는 신호를 계속 보내서 읽기 상한이 안 걸린다
-    (실측: 60초 설정인데 78초, 한 대화 턴 152초). 그래서 전체 시간(wall-clock)을 우리가 직접 잰다.
+    (실측: 60초 설정인데 78초, 한 대화 턴 152초). 그래서 전체 시간(wall-clock)을 우리가 직접 잰다. Claude 길도 같이 쓴다.
     스레드는 죽일 수 없어서 시간이 지나면 버려 두고(daemon) 기다리기만 멈춘다. 버린 요청은 SDK timeout이나
     제공사 쪽에서 끝나는 대로 사라진다. 예외는 그대로 다시 올려 _call_once의 기존 처리를 탄다.
     """
@@ -176,7 +158,7 @@ def _create_with_deadline(client: OpenAI, kwargs: dict, extra_body: dict | None,
 
     def run():
         try:
-            box["resp"] = client.chat.completions.create(**kwargs, extra_body=extra_body)
+            box["resp"] = send()
         except BaseException as e:  # 스레드 밖에서 다시 올린다
             box["error"] = e
 
@@ -190,22 +172,26 @@ def _create_with_deadline(client: OpenAI, kwargs: dict, extra_body: dict | None,
     return box["resp"]
 
 
+def _create_with_deadline(client: OpenAI, kwargs: dict, extra_body: dict | None, timeout: float | None = None):
+    """OpenRouter 요청 하나를 시간 상한 안에서 보낸다 (_run_with_deadline)."""
+    return _run_with_deadline(lambda: client.chat.completions.create(**kwargs, extra_body=extra_body), timeout)
+
+
 def _call_once(kwargs: dict) -> LLMResult:
-    """OpenRouter 또는 Vertex AI를 딱 한 번 부른다. 실패는 전부 LLMError로 바꿔서 올린다."""
+    """OpenRouter 또는 Claude를 딱 한 번 부른다. 실패는 전부 LLMError로 바꿔서 올린다."""
     kwargs = dict(kwargs)
     timeout = kwargs.pop("_timeout", None)  # chat(timeout=)이 실어 둔 호출별 시간 상한. API에는 보내지 않는다
+    effort = kwargs.pop("_effort", None)    # chat(effort=)이 실어 둔 Claude 생각 강도. OpenRouter에는 보내지 않는다
     model = kwargs["model"]
-    is_vertex = model.startswith(VERTEX_PREFIX)
-    if is_vertex:
-        client = _vertex_client()
-        # Vertex는 "google/gemini-2.5-flash"처럼 앞머리 없는 이름을 받는다
-        kwargs = {**kwargs, "model": model.removeprefix(VERTEX_PREFIX)}
-        extra_body = _vertex_thinking()  # 아래 provider 옵션은 OpenRouter 전용이라 보내지 않는다
-    else:
-        client = _client()
-        # require_parameters: 요청에 쓴 기능(구조화 출력, tool)을 지원하는 제공사로만 보낸다.
-        # OpenRouter의 모델 단위 "지원" 표시는 제공사 합계라, 이게 없으면 미지원 제공사로 조용히 넘어갈 수 있다.
-        extra_body = {"provider": {"require_parameters": True}}
+    if model.startswith(ANTHROPIC_PREFIX):
+        return _call_claude(kwargs, timeout, effort)
+    client = _client()
+    # require_parameters: 요청에 쓴 기능(구조화 출력, tool)을 지원하는 제공사로만 보낸다.
+    # OpenRouter의 모델 단위 "지원" 표시는 제공사 합계라, 이게 없으면 미지원 제공사로 조용히 넘어갈 수 있다.
+    extra_body = {"provider": {"require_parameters": True}}
+    # 대체 모델(LLM_FALLBACK_MODEL)로 길이 바뀌면 Claude 답의 원본 블록이 대화에 남아 있을 수 있다. OpenRouter에는 보내지 않는다
+    if any("_claude_content" in m for m in kwargs["messages"]):
+        kwargs["messages"] = [{k: v for k, v in m.items() if k != "_claude_content"} for m in kwargs["messages"]]
 
     start = time.monotonic()
     try:
@@ -231,25 +217,17 @@ def _call_once(kwargs: dict) -> LLMResult:
         raise LLMError(f"{model}: 응답에 choices 없음, error={error}", code=error.get("code"), latency_ms=latency_ms,
                        kind="no_choices")
 
-    # Gemini(Vertex)는 생각(reasoning) 토큰으로 한도를 다 쓰면 message 없이 finish_reason=length만 준다
+    # Gemini는 생각(reasoning) 토큰으로 한도를 다 쓰면 message 없이 finish_reason=length만 준다
     # (실패 훈련 judge_truncated). 그대로 읽으면 AttributeError로 죽고, 라우터는 LLMError만 받으니 500이 났다.
     # 빈 답으로 받으면 _ask_json이 finish_reason을 보고 truncated로 올리고, 라우터가 재시도·failed로 처리한다
     msg = resp.choices[0].message or SimpleNamespace(content=None, tool_calls=None)
     # id: 도구 결과를 돌려줄 때 어느 호출의 결과인지 짝짓는 값 (role=tool 메시지의 tool_call_id, 후속 질문 도구)
-    # extra_content: Vertex의 Gemini 3.x가 도구 호출마다 붙여 주는 thought_signature({"google": {"thought_signature":...}}).
-    # 도구 결과를 돌려줄 때 그대로 되돌려 보내야 한다. 없으면 HTTP 400 "missing a thought_signature" (실험 첫 실행에서 확인).
-    # SDK 타입에는 없는 칸이라 model_extra에서 읽는다. 없는 제공사(OpenRouter 등)는 None이고 요청에 넣지 않는다
+    # extra_content: Gemini 3.x가 도구 호출마다 붙여 주는 thought_signature({"google": {"thought_signature":...}}).
+    # 도구 결과를 돌려줄 때 그대로 되돌려 보내야 한다. 없으면 HTTP 400 "missing a thought_signature" (Vertex 실험에서 확인).
+    # SDK 타입에는 없는 칸이라 model_extra에서 읽는다. 없는 제공사는 None이고 요청에 넣지 않는다
     calls = [{"id": c.id, "name": c.function.name, "arguments": c.function.arguments,
               "extra_content": (getattr(c, "model_extra", None) or {}).get("extra_content")} for c in (msg.tool_calls or [])]
     usage = resp.usage
-    completion_tokens = usage.completion_tokens if usage else None
-    # Vertex는 생각(reasoning) 토큰을 completion_tokens에 넣지 않고 completion_tokens_details에 따로 준다
-    # (curl: prompt 11 + completion 1 + reasoning 33 = total 45). 요금은 생각 토큰도 출력으로 받으므로
-    # 더해 둔다. 안 더하면 Langfuse가 모델 가격표로 계산한 비용이 실제보다 낮게 나온다.
-    # OpenRouter는 OpenAI 방식대로 이미 포함해서 주므로 더하지 않는다
-    if is_vertex and completion_tokens is not None:
-        details = getattr(usage, "completion_tokens_details", None)
-        completion_tokens += getattr(details, "reasoning_tokens", None) or 0
     return LLMResult(
         content=msg.content,
         tool_calls=calls,
@@ -257,7 +235,8 @@ def _call_once(kwargs: dict) -> LLMResult:
         provider=getattr(resp, "provider", None),  # OpenRouter 전용 필드라 SDK 타입에는 없다
         request_id=resp.id,
         prompt_tokens=usage.prompt_tokens if usage else None,
-        completion_tokens=completion_tokens,  # 생각 토큰 포함 (위 주석)
+        # OpenRouter는 OpenAI 방식대로 생각(reasoning) 토큰을 completion_tokens에 이미 넣어 준다
+        completion_tokens=usage.completion_tokens if usage else None,
         cached_tokens=getattr(getattr(usage, "prompt_tokens_details", None), "cached_tokens", None) if usage else None,
         # OpenRouter 전용 필드라 SDK 타입에는 없다. 요청 옵션 없이 매 응답에 들어온다 (OpenRouter Usage Accounting 문서)
         cost=getattr(usage, "cost", None) if usage else None,
@@ -266,7 +245,140 @@ def _call_once(kwargs: dict) -> LLMResult:
     )
 
 
-def _retry_after(e: openai.APIStatusError) -> float | None:
+# Claude stop_reason을 이 파일이 쓰던 finish_reason 이름으로 바꾼다. max_tokens는 "length"라야 _ask_json이 truncated로 센다.
+# refusal은 여기 없다: _call_claude가 LLMError(kind=refusal)로 올린다
+_CLAUDE_FINISH = {"end_turn": "stop", "stop_sequence": "stop", "max_tokens": "length", "tool_use": "tool_calls"}
+
+
+def _json_object(text: str | None) -> dict:
+    """도구 인자 글자를 dict로 읽는다. 다른 모델이 깨진 JSON을 냈으면 빈 dict (_ask_json은 그 도구를 실행하지 않았다)."""
+    try:
+        value = json.loads(text or "{}")
+    except ValueError:
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _claude_request(kwargs: dict, effort: str | None) -> dict:
+    """chat()이 모은 OpenAI 형식 요청을 Claude Messages API 요청으로 바꾼다.
+
+    - system 메시지는 system 칸으로 뺀다. 지시문 + Skill 문서라 호출마다 같으니 캐시 표시를 붙인다(cache_control).
+      캐시 최소 길이(Haiku 5.5는 512토큰)보다 짧은 지시문은 표시가 있어도 캐시되지 않을 뿐 오류는 없다 (claude-api 문서)
+    - assistant의 tool_calls는 tool_use 블록으로, role=tool 결과는 이어진 것끼리 user 메시지 하나의 tool_result 블록으로 묶는다
+    - Claude가 낸 답(_claude_content가 있는 assistant)은 원본 블록을 그대로 보낸다. 생각 블록을 빼면 오류다 (Haiku 5.5 문서)
+    - response_format(json_schema) → output_config.format, tool_choice "none" → {"type": "none"}, effort → output_config.effort
+    """
+    system_parts: list[str] = []
+    messages: list[dict] = []
+    for m in kwargs["messages"]:
+        role = m["role"]
+        if role == "system":
+            system_parts.append(m["content"])
+        elif role == "tool":
+            block = {"type": "tool_result", "tool_use_id": m["tool_call_id"], "content": m["content"]}
+            last = messages[-1] if messages else None
+            if last and last["role"] == "user" and isinstance(last["content"], list) \
+                    and all(b.get("type") == "tool_result" for b in last["content"]):
+                last["content"].append(block)
+            else:
+                messages.append({"role": "user", "content": [block]})
+        elif role == "assistant":
+            content = m.get("_claude_content")
+            if content is None:  # 다른 모델이 낸 답(대체 모델로 바뀐 경우)은 글과 도구 호출로 다시 만든다
+                content = [{"type": "text", "text": m["content"]}] if m.get("content") else []
+                content += [{"type": "tool_use", "id": c["id"], "name": c["function"]["name"],
+                             "input": _json_object(c["function"]["arguments"])} for c in m.get("tool_calls") or []]
+            messages.append({"role": "assistant", "content": content})
+        else:
+            messages.append({"role": "user", "content": m["content"]})
+
+    request: dict = {"model": kwargs["model"], "max_tokens": kwargs.get("max_tokens") or ANTHROPIC_MAX_TOKENS,
+                     "messages": messages}
+    if system_parts:
+        request["system"] = [{"type": "text", "text": "\n\n".join(system_parts), "cache_control": {"type": "ephemeral"}}]
+    if kwargs.get("tools"):
+        request["tools"] = [{"name": t["function"]["name"], "description": t["function"].get("description") or "",
+                             "input_schema": t["function"].get("parameters") or {"type": "object", "properties": {}}}
+                            for t in kwargs["tools"]]
+    if kwargs.get("tool_choice"):
+        request["tool_choice"] = {"type": kwargs["tool_choice"]}
+    output_config: dict = {}
+    response_format = kwargs.get("response_format")
+    if response_format and response_format.get("type") == "json_schema":
+        output_config["format"] = {"type": "json_schema", "schema": response_format["json_schema"]["schema"]}
+    if effort:
+        output_config["effort"] = effort
+    if output_config:
+        request["output_config"] = output_config
+    return request
+
+
+def _claude_cost(model: str, usage) -> float | None:
+    """Claude 사용량을 금액(USD)으로 바꾼다. 단가표(CLAUDE_PRICES)에 없는 모델이면 None."""
+    price = CLAUDE_PRICES.get(model)
+    if price is None or usage is None:
+        return None
+    fresh = usage.input_tokens or 0
+    read = getattr(usage, "cache_read_input_tokens", None) or 0
+    write = getattr(usage, "cache_creation_input_tokens", None) or 0
+    long = "long_from" in price and fresh + read + write > price["long_from"]  # 입력이 길면 비싼 단가표 (Haiku 5.5)
+    rate = (lambda name: price[f"long_{name}"]) if long else (lambda name: price[name])
+    total = (fresh * rate("input") + write * rate("input") * CACHE_WRITE_RATE + read * rate("cache_read")
+             + (usage.output_tokens or 0) * rate("output"))
+    return total / 1_000_000
+
+
+def _call_claude(kwargs: dict, timeout: float | None, effort: str | None) -> LLMResult:
+    """Claude를 공식 SDK로 딱 한 번 부른다. 실패 처리와 돌려주는 모양은 OpenRouter 길(_call_once)과 같다."""
+    model = kwargs["model"]
+    client = _anthropic_client()
+    request = _claude_request(kwargs, effort)
+    start = time.monotonic()
+    try:
+        resp = _run_with_deadline(lambda: client.messages.create(**request), timeout)
+    except _DeadlineExceeded:
+        raise LLMError(f"{model}: {(timeout or TIMEOUT_SEC):g}초 안에 답이 없음",
+                       latency_ms=int((time.monotonic() - start) * 1000), kind="timeout") from None
+    except anthropic.APIStatusError as e:  # HTTP 4xx·5xx. 과부하는 529로 온다 (RETRYABLE_CODES)
+        raise LLMError(f"{model}: HTTP {e.status_code} {e.message}", code=e.status_code,
+                       latency_ms=int((time.monotonic() - start) * 1000), kind=_status_kind(e.status_code),
+                       retry_after=_retry_after(e)) from e
+    except anthropic.APIConnectionError as e:  # 연결 실패·SDK 타임아웃. 다시 부르지 않는다
+        raise LLMError(f"{model}: 연결 실패 {type(e).__name__}",
+                       latency_ms=int((time.monotonic() - start) * 1000), kind="connection") from e
+    latency_ms = int((time.monotonic() - start) * 1000)
+
+    # 안전 분류기가 거절하면 HTTP 200에 stop_reason=refusal로 온다. 형식 오류로 보고 다시 묻지 않게 따로 올린다
+    if resp.stop_reason == "refusal":
+        category = getattr(getattr(resp, "stop_details", None), "category", None)
+        raise LLMError(f"{model}: 안전 거절(refusal, {category})", latency_ms=latency_ms, kind="refusal")
+
+    # 답은 블록 목록이다. 생각(thinking) 블록이 앞에 올 수 있어 종류(type)로 골라 읽는다 (첫 블록이 글이라고 가정하지 않는다)
+    blocks = list(resp.content or [])
+    text = "".join(b.text for b in blocks if b.type == "text")
+    calls = [{"id": b.id, "name": b.name, "arguments": json.dumps(b.input, ensure_ascii=False), "extra_content": None}
+             for b in blocks if b.type == "tool_use"]
+    usage = resp.usage
+    read = getattr(usage, "cache_read_input_tokens", None) if usage else None
+    write = getattr(usage, "cache_creation_input_tokens", None) if usage else None
+    return LLMResult(
+        content=text or None,
+        tool_calls=calls,
+        model=resp.model,
+        provider="anthropic",
+        request_id=resp.id,
+        # input_tokens는 캐시에 안 걸린 입력만이다. OpenRouter처럼 입력 전체를 prompt_tokens로 세서 하루 한도·요청 상한이 같은 뜻이 되게 한다
+        prompt_tokens=(usage.input_tokens or 0) + (read or 0) + (write or 0) if usage else None,
+        completion_tokens=usage.output_tokens if usage else None,  # 생각 토큰 포함 (요금도 출력으로 받는다)
+        cached_tokens=read,
+        cost=_claude_cost(model, usage),
+        latency_ms=latency_ms,
+        finish_reason=_CLAUDE_FINISH.get(resp.stop_reason, resp.stop_reason),
+        raw_content=blocks,
+    )
+
+
+def _retry_after(e: openai.APIStatusError | anthropic.APIStatusError) -> float | None:
     """429 응답의 Retry-After 헤더를 초로 읽는다. 없거나 숫자가 아니면 None (HTTP 날짜 형식은 쓰지 않는다)."""
     try:
         value = e.response.headers.get("retry-after") if e.response is not None else None
@@ -334,8 +446,9 @@ def chat(
     tool_choice: str | None = None,
     max_tokens: int | None = None,
     timeout: float | None = None,
+    effort: str | None = None,
 ) -> LLMResult:
-    """OpenRouter에 묻고 답을 돌려준다. 출력 검증은 아직 안 한다.
+    """OpenRouter 또는 Claude에 묻고 답을 돌려준다. 출력 검증은 아직 안 한다.
 
     실패 처리 (가이드 원칙 2, llm_config 주석):
       500·502·503   RETRY_WAIT_SEC 쉬고 한 번 더 (최초 포함 MAX_ATTEMPTS번)
@@ -352,6 +465,7 @@ def chat(
         tool_choice: "none"이면 도구를 주되 부르지 말고 답하라는 뜻. 도구 호출 상한에 닿았을 때 쓴다 (_ask_json)
         max_tokens: 출력 상한
         timeout: 이 호출만의 전체 시간 상한(초). 없으면 TIMEOUT_SEC (기억 뽑기가 10초로 줄여 쓴다)
+        effort: Claude 생각 강도(low 등). 없으면 모델 기본값. OpenRouter 모델에는 보내지 않는다 (llm_config.LOW_EFFORT)
 
     Raises:
         LLMError: 재시도해도 안 되거나, 다시 불러도 소용없는 실패(400·401 등)
@@ -370,6 +484,8 @@ def chat(
         kwargs["max_tokens"] = max_tokens
     if timeout:
         kwargs["_timeout"] = timeout  # _call_once가 꺼낸다
+    if effort:
+        kwargs["_effort"] = effort  # _call_once가 꺼낸다
 
     # 요청당 비용 상한: 이 요청이 이미 상한만큼 썼으면 더 부르지 않는다. 부르는 쪽은 LLMError를 받아
     # 판정 표 폴백·규칙 답 같은 기존 부분 응답 경로로 간다 (판정은 코드 표가 정하므로 등급은 나간다)
@@ -459,7 +575,7 @@ def _ask_json(prompt_name: str, user_content: str, schema_name: str, schema: dic
               output_model: type[BaseModel], model: str | None, feedback: str | None = None,
               skills: tuple[str, ...] = ALL_SKILLS, tools: list[dict] | None = None,
               run_tool: Callable[[str, dict], dict] | None = None, context: str | None = None,
-              timeout: float | None = None) -> LLMAnswer:
+              timeout: float | None = None, effort: str | None = None) -> LLMAnswer:
     """여러 함수가 같이 쓰는 한 번의 문답. 지시문(Langfuse) + skills 문서를 system에, 자료를 user에 넣고
     구조화 출력으로 받은 JSON을 output_model로 검사한다.
     skills는 넣을 Skill 폴더다 (JUDGE_SKILLS 등). 빈 튜플이면 넣지 않는다: 판단 기준이 필요 없는 호출(서류 칸 옮겨 적기)용.
@@ -467,7 +583,8 @@ def _ask_json(prompt_name: str, user_content: str, schema_name: str, schema: dic
     run_tool(이름, 인자)는 도구 결과 dict를 돌려준다. 부른 기록은 LLMAnswer.tool_calls에 담는다.
     context: 로그인 사용자의 기억 블록(<user_cargo>·<user_memory>, services/account/memory.compose_blocks). 판정·후속 질문만 쓴다.
     순서는 지시문 + Skill(system, 고정) → 기억 블록 → 이번 자료 (docs/specs/memory.md 읽기 흐름 2). 고정된 앞부분이
-    제공사 캐시에 걸리게 하고, 이번 자료(user_content)는 녹화 답 재생의 대조 키라 섞지 않고 따로 보낸다.
+    제공사 캐시에 걸리게 하고(Claude는 system에 캐시 표시, _claude_request), 이번 자료(user_content)는 녹화 답 재생의 대조 키라 섞지 않고 따로 보낸다.
+    effort: Claude 생각 강도. 짧게 고르거나 옮겨 적는 호출은 LOW_EFFORT, 나머지는 None(모델 기본값). 도구 라운드 내내 같은 값을 쓴다
 
     Raises:
         LLMError: 호출 실패, 또는 답이 JSON이 아니거나 모양이 output_model과 다를 때.
@@ -502,7 +619,7 @@ def _ask_json(prompt_name: str, user_content: str, schema_name: str, schema: dic
         for round_no in range(MAX_TOOL_ROUNDS + 1):
             last_round = round_no == MAX_TOOL_ROUNDS
             if tools and not last_round:
-                result = chat(messages, model=model, tools=tools, tool_choice=None, timeout=timeout)
+                result = chat(messages, model=model, tools=tools, tool_choice=None, timeout=timeout, effort=effort)
                 rounds.append(result)
                 if not (run_tool and result.tool_calls):
                     parsed = _loose_json(result.content, output_model)
@@ -511,19 +628,21 @@ def _ask_json(prompt_name: str, user_content: str, schema_name: str, schema: dic
                     else:
                         # 도구 목록은 그대로 둔다: 기록에 role=tool 메시지가 있으면 제공사가 tools 없는 요청을 거부할 수 있다
                         result = chat(messages, model=model, response_format=response_format, tools=tools,
-                                      tool_choice="none", timeout=timeout)
+                                      tool_choice="none", timeout=timeout, effort=effort)
                         rounds.append(result)
                     break
             else:
                 result = chat(messages, model=model, response_format=response_format, tools=tools or None,
-                              tool_choice="none" if (tools and last_round) else None, timeout=timeout)
+                              tool_choice="none" if (tools and last_round) else None, timeout=timeout, effort=effort)
                 rounds.append(result)
             if not (tools and run_tool and result.tool_calls) or last_round:
                 break
             messages.append({"role": "assistant", "content": result.content, "tool_calls": [
                 {"id": c["id"], "type": "function", "function": {"name": c["name"], "arguments": c["arguments"]},
                  **({"extra_content": c["extra_content"]} if c.get("extra_content") else {})}  # Gemini 3.x thought_signature 되돌리기 (_call_once)
-                for c in result.tool_calls]})
+                for c in result.tool_calls],
+                # Claude 답이면 원본 블록(생각 블록 포함)을 같이 들고 간다. 다음 라운드에 고치지 않고 그대로 보낸다 (_claude_request)
+                **({"_claude_content": result.raw_content} if result.raw_content else {})})
             for c in result.tool_calls:
                 try:
                     arguments = json.loads(c["arguments"] or "{}")
@@ -561,7 +680,7 @@ def _ask_json(prompt_name: str, user_content: str, schema_name: str, schema: dic
                 previous = result
                 try:
                     again = chat(messages, model=model, response_format=response_format, tools=tools or None,
-                                 tool_choice="none" if tools else None, timeout=timeout)
+                                 tool_choice="none" if tools else None, timeout=timeout, effort=effort)
                 except LLMError as call_error:
                     end_generation(generation, previous, prompt.version, output=previous.content, error=str(call_error))
                     raise
@@ -700,7 +819,7 @@ def pick_vessel(
         "user_forwarder_eta": forwarder_eta.isoformat() if forwarder_eta else None,
     }
     answer = _ask_json(PICK_PROMPT, json.dumps(data, ensure_ascii=False), "pick_vessel", PICK_SCHEMA, PickOutput, model,
-                       skills=PICK_SKILLS)
+                       skills=PICK_SKILLS, effort=LOW_EFFORT)
     choice = answer.output.choice
     if choice is not None and choice not in {c.mmsi for c in candidates}:
         raise LLMError(f"{answer.llm.model}: 후보에 없는 MMSI {choice}를 골랐음")
@@ -767,7 +886,7 @@ def extract_doc_fields(masked_text: str, *, model: str | None = None) -> LLMAnsw
     OCR 글자는 사용자 서류라 데이터로만 넘긴다 (SDD 7절 신뢰 경계, 프롬프트에도 명시).
     """
     return _ask_json(DOC_EXTRACT_PROMPT, masked_text, "doc_extract", DOC_EXTRACT_SCHEMA, DocFieldsOutput, model,
-                     skills=())
+                     skills=(), effort=LOW_EFFORT)
 
 
 # ── 기억 뽑기 write_memory() ─────────────────────────────────
@@ -785,7 +904,7 @@ def write_memory(content: str, *, model: str | None = None, timeout: float | Non
     if not model:
         raise LLMError("MEMORY_MODEL이 없습니다", kind="not_configured")
     return _ask_json(MEMORY_PROMPT, content, "memory_write", MEMORY_SCHEMA, MemoryOpsOutput, model, skills=(),
-                     timeout=timeout)
+                     timeout=timeout, effort=LOW_EFFORT)
 
 
 # ── 대화 제목 make_chat_title() ─────────────────────────────
@@ -802,7 +921,8 @@ def make_chat_title(masked_text: str, *, model: str | None = None) -> LLMAnswer:
     model = model or os.environ.get("MEMORY_MODEL")
     if not model:
         raise LLMError("MEMORY_MODEL이 없습니다", kind="not_configured")
-    return _ask_json(TITLE_PROMPT, masked_text, "chat_title", TITLE_SCHEMA, TitleOutput, model, skills=())
+    return _ask_json(TITLE_PROMPT, masked_text, "chat_title", TITLE_SCHEMA, TitleOutput, model, skills=(),
+                     effort=LOW_EFFORT)
 
 
 # ── 통관 해설 채점 grade_customs() ─────────────────────────────
@@ -836,7 +956,7 @@ def route_chat(masked_message: str, bl_refs: list[str], has_current_cargo: bool,
     """가린 문장을 의도 하나와 칸으로 나눈다. output은 ChatRouteOutput. 칸 값은 services/chat/chat.py가 다시 검사한다."""
     data = {"message": masked_message, "bl_refs": bl_refs, "has_current_cargo": has_current_cargo, "today": today}
     return _ask_json(CHAT_ROUTE_PROMPT, json.dumps(data, ensure_ascii=False), "chat_route", CHAT_ROUTE_SCHEMA,
-                     ChatRouteOutput, model, skills=())
+                     ChatRouteOutput, model, skills=(), effort=LOW_EFFORT)
 
 
 # ── 채팅 에이전트 chat_agent() ──────────────────────────
@@ -879,4 +999,4 @@ def match_ports(place: str, ports: list[str], *, model: str | None = None) -> LL
     """place에 있는 항구를 주어진 목록 안에서만 고른다 (pick_vessel처럼 고르기만). 목록 밖 이름은 코드가 버린다."""
     data = {"place": place, "ports": ports}
     return _ask_json(PORT_MATCH_PROMPT, json.dumps(data, ensure_ascii=False), "port_match", PORT_MATCH_SCHEMA,
-                     PortMatchOutput, model, skills=())
+                     PortMatchOutput, model, skills=(), effort=LOW_EFFORT)
