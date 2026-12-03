@@ -22,9 +22,9 @@
 | 항목 | 내용 |
 | --- | --- |
 | 목적 | B/L 번호(와 선택 입력인 판매 예정일)를 받아 선박을 식별하고, 신호를 판정해 등급(순항 fine / 주의 watch / 긴급 act)과 할 일, 근거를 돌려준다. 채팅 창구, 화물 지켜보기, 서류 사진 읽기를 같이 제공한다 |
-| 형태 | Next.js 16 화면(Railway `marvia-web`) + FastAPI(Railway `marvia-api`, FastMCP `/mcp` 포함) + Postgres(운영 Supabase, 로컬 compose는 postgres 16) + Langfuse |
+| 형태 | Next.js 16 화면(Vercel) + FastAPI(Cloud Run 서울, FastMCP `/mcp` 포함) + Postgres(운영 Supabase, 로컬 compose는 postgres 16) + Langfuse. 2차 제출 때는 화면과 API 모두 Railway였다 ([ADR 0021](adr/0021-deploy-vercel-cloudrun-replay.md)) |
 | LLM | OpenRouter 경유. 호출은 `backend/app/services/llm.py` 한 곳 |
-| 금지 | langgraph, RAG(청킹·벡터 검색 후 프롬프트 주입), 라우터에서 LLM SDK import, 프롬프트 문자열 하드코딩 |
+| 금지 | 라우터에서 LLM SDK import, 프롬프트 문자열 하드코딩. langgraph와 RAG(청킹·벡터 검색 후 프롬프트 주입)는 팀 프로젝트 때 과제 조건으로 금지했고, 지금은 [개발 방향](개발_방향.md)의 순서대로 넣는다 |
 
 **범위:** [PRD](team-project/Marvia_PRD.md) 4절의 P0 기능 전부와 P1 서류 사진·PDF 읽기(5.14), 계획 밖에서 더한 기능(5.15~5.20).
 
@@ -886,12 +886,12 @@ CI는 평가(b)(c)와 레드팀을 돌리지 않는다(비용).
 ## 10. Claude Code 작업 지시 형식
 
 ```
-작업: <리스트 ID> <제목>
-참조: SDD <절 번호>, PRD <장 번호>
+작업: <개발 방향의 단계> <제목>
+참조: SDD <절 번호>, Spec <docs/specs/ 파일>
 입력 계약: <3.x>
 출력 계약: <3.x>
-완료 기준: <리스트 표의 완료 기준 그대로>
-금지: langgraph, 벡터 검색, 라우터에서 LLM import, 프롬프트 하드코딩
+완료 기준: <Spec에 적은 통과 기준 그대로>
+금지: 라우터에서 LLM import, 프롬프트 하드코딩
 fixture: evals/fixtures/<파일> (가공 응답, 실제 원본 아님)
 ```
 
