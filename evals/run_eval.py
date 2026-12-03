@@ -382,7 +382,7 @@ class _FailureCollector(logging.Handler):
 def _spy_llm_calls(sink: list[dict]):
     """llm.chat을 감싸 호출마다 모델·토큰·비용·지연을, 실패면 종류(kind)·코드를 sink에 적는다. 되돌리는 함수를 돌려준다.
 
-    cost는 OpenRouter가 준 실제 금액(USD)이다. Vertex는 금액을 안 줘서 None이다(llm.py LLMResult).
+    cost는 OpenRouter가 준 실제 금액(USD), Claude는 토큰×단가로 계산한 값이다. 단가표에 없는 모델이면 None이다(llm.py LLMResult).
     그때 요청당 비용은 토큰 수 × 가격표로 따로 계산한다. 가격표를 여기 박아 두면 가격이 바뀌어도 모르고 쓰게 된다.
     """
     from backend.app.services import llm
