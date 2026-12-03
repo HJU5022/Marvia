@@ -426,4 +426,4 @@ CLI는 연결한 폴더 전체를 올린다. web에 `--path-as-root`가 없으�
 | 하정운 | @HJU5022 | 조장 · 풀스택 |
 | 김승욱 | @seungwook-kim | 풀스택 |
 
-팀 프로젝트 때 커밋은 이 저장소 기록에 그대로 있다. 저장소 첫 뼈대(2026-09-10 ~ 11, 커밋 3개)는 `kimsanguine` 계정이 올렸다. 그때는 작업 묶음(A 백엔드·배포 / B MCP·데이터 소스 / C 판정·LLM·Skill / D 관측·수집·평가 / E 프론트엔드)을 담당 없이 누구든 가져갔고, 변경은 PR과 조원 1명 approve를 거쳐 `main`에 합쳤다. 작업 ID와 일정은 [작업 리스트](./docs/team-project/Marvia_개발_작업_리스트.md)와 [PRD](./docs/team-project/Marvia_PRD.md)에 있다.
+팀 프로젝트 때 커밋은 이 저장소 기록에 그대로 있다. 그때는 작업 묶음(A 백엔드·배포 / B MCP·데이터 소스 / C 판정·LLM·Skill / D 관측·수집·평가 / E 프론트엔드)을 담당 없이 누구든 가져갔고, 변경은 PR과 조원 1명 approve를 거쳐 `main`에 합쳤다. 작업 ID와 일정은 [작업 리스트](./docs/team-project/Marvia_개발_작업_리스트.md)와 [PRD](./docs/team-project/Marvia_PRD.md)에 있다.
