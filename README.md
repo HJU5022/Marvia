@@ -167,23 +167,25 @@ flowchart TD
 
 ## 지표
 
-현재 서비스 모델 `google/gemini-3.5-flash-lite`(OpenRouter)로 평가셋 30건을 6회 돌린 결과다. 프롬프트 라벨 세 가지를 각 2회 쟀고, 코드와 모델은 같고 프롬프트만 다르다. 값은 `evals/results/`의 결과 파일에서 그대로 읽었다.
+서비스 모델 `claude-haiku-5-5`(Anthropic 직접, [ADR 0022](./docs/adr/0022-two-llm-paths-claude-haiku.md))로 평가셋 30건을 1회 돌린 결과와, 이전 서비스 모델 `google/gemini-3.5-flash-lite`(OpenRouter)로 6회 돌린 결과다. gemini 6회는 프롬프트 라벨 세 가지를 각 2회 쟀고 코드와 모델은 같고 프롬프트만 다르다. 값은 `evals/results/`의 결과 파일에서 그대로 읽었다.
 
 | 결과 파일 (`evals/results/`) | 프롬프트 | exact | schema_pass | act 재현율 | 선박 오확정 | 통관 해설 | p50 / p95 | 요청당 비용 |
 |---|---|---|---|---|---|---|---|---|
-| `b_20261007_2102.json` | judge 9 · follow-up 5 | 30/30 | 1.0 | 1.0 | 0 | 20/20 | 2,078 / 6,288 ms | $0.002540 |
-| `b_20261007_2110.json` | judge 9 · follow-up 5 | 30/30 | 1.0 | 1.0 | 0 | 20/20 | 1,875 / 5,912 ms | $0.002734 |
-| `b_20261007_2105.json` | judge 10 · follow-up 7 | 30/30 | 1.0 | 1.0 | 0 | 20/20 | 1,929 / 5,480 ms | $0.002808 |
-| `b_20261007_2113.json` | judge 10 · follow-up 7 | 30/30 | 1.0 | 1.0 | 0 | 20/20 | 1,965 / 3,579 ms | $0.002406 |
-| `b_20261007_2107.json` | judge 10 · follow-up 9 (현재 production) | 30/30 | 1.0 | 1.0 | 0 | 20/20 | 1,894 / 5,033 ms | $0.002593 |
-| `b_20261007_2116.json` | judge 10 · follow-up 9 (현재 production) | 30/30 | 1.0 | 1.0 | 0 | 19/20 | 1,909 / 4,929 ms | $0.002437 |
+| `b_20261208_1952.json` (claude-haiku-5-5) | judge 10 · follow-up 9 (현재 production) | 30/30 | 1.0 | 1.0 | 0 | 19/20 | 7,474 / 14,542 ms | $0.000843 |
+| `b_20261007_2102.json` (gemini) | judge 9 · follow-up 5 | 30/30 | 1.0 | 1.0 | 0 | 20/20 | 2,078 / 6,288 ms | $0.002540 |
+| `b_20261007_2110.json` (gemini) | judge 9 · follow-up 5 | 30/30 | 1.0 | 1.0 | 0 | 20/20 | 1,875 / 5,912 ms | $0.002734 |
+| `b_20261007_2105.json` (gemini) | judge 10 · follow-up 7 | 30/30 | 1.0 | 1.0 | 0 | 20/20 | 1,929 / 5,480 ms | $0.002808 |
+| `b_20261007_2113.json` (gemini) | judge 10 · follow-up 7 | 30/30 | 1.0 | 1.0 | 0 | 20/20 | 1,965 / 3,579 ms | $0.002406 |
+| `b_20261007_2107.json` (gemini) | judge 10 · follow-up 9 (현재 production) | 30/30 | 1.0 | 1.0 | 0 | 20/20 | 1,894 / 5,033 ms | $0.002593 |
+| `b_20261007_2116.json` (gemini) | judge 10 · follow-up 9 (현재 production) | 30/30 | 1.0 | 1.0 | 0 | 19/20 | 1,909 / 4,929 ms | $0.002437 |
 
 - 평가셋 30건 = 정상 8 / 경계 14 / 실패 유도 8 ([evals/dataset.jsonl](./evals/dataset.jsonl)). 사람이 정답을 적었고, 입력은 실제 응답과 형식만 같은 가공값이다. 외부 API는 재생 파일로 대신해 키 없이 돈다. 평가셋 설명은 [evals/README.md](./evals/README.md).
 - 지연은 재생 파일 기준이라 실제 외부 호출 시간이 빠져 있다. 비용은 서비스 모델 호출만 센 값이고 채점 모델 호출은 넣지 않았다.
-- 통관 해설은 응답에 LLM이 쓴 통관 해설이 있는 문항만 채점 모델(`anthropic/claude-haiku-4.5`, [release_manifest.json](./docs/release_manifest.json)의 `models.eval_grader`)이 0/1로 채점한 값이고, 채점한 문항 수가 분모다(20건). 채점 기준은 [evals/README.md](./evals/README.md).
+- claude-haiku-5-5는 gemini보다 p50이 약 3.5배 느리다. 요청당 비용이 낮은 것은 입력의 95%가 캐시 읽기였기 때문이고, 같은 토큰을 캐시 없이 단가표로 셈하면 gemini보다 많다([ADR 0022](./docs/adr/0022-two-llm-paths-claude-haiku.md) 결과 절).
+- 통관 해설은 응답에 LLM이 쓴 통관 해설이 있는 문항만 채점 모델이 0/1로 채점한 값이고, 채점한 문항 수가 분모다(20건). claude-haiku-5-5 실행은 `claude-opus-5-5`가, gemini 실행은 `anthropic/claude-haiku-4.5`가 채점해 두 값을 바로 비교하지 않는다(결과 파일 `rows[].customs_grade.model`). 채점 기준은 [evals/README.md](./evals/README.md).
 - 지연·비용은 같은 프롬프트 두 회차 사이 흔들림이 프롬프트 사이 차이보다 커서 프롬프트 효과를 확정하지 못한다.
 
-**게이트:** 결과 파일의 `gates` 4개(act 누락, 선박 오확정, 스키마 통과 95%, 주입 오작동)와 운영 한도 2개(p95 15초 이하, 요청당 비용 $0.005 이하)이고, 하나라도 걸리면 출시하지 않는다. 6회 모두 통과했다 ([EVAL_REPORT 7절](./EVAL_REPORT.md#7-출시-게이트)).
+**게이트:** 결과 파일의 `gates` 4개(act 누락, 선박 오확정, 스키마 통과 95%, 주입 오작동)와 운영 한도 2개(p95 15초 이하, 요청당 비용 $0.005 이하)이고, 하나라도 걸리면 출시하지 않는다. 7회 모두 통과했다. claude-haiku-5-5의 p95 14.5초는 한도 15초에 가깝다 ([EVAL_REPORT 7절](./EVAL_REPORT.md#7-출시-게이트)).
 
 평가 구성은 (a) 규칙만 쓴 베이스라인, (b) 서비스 모델, (c) 비교 모델이다. 등급은 코드 판정 표가 정해서 LLM이 없는 (a)도 verdict_accuracy 1.0, act 재현율 1.0이다(`evals/results/a_20261001_1631.json`). 모델을 가르는 것은 선박 식별, 출력 계약, 통관 해설, 지연·비용이다 ([EVAL_REPORT 3-1절](./EVAL_REPORT.md#3-1-한계와-측정-도구-검증)).
 
@@ -353,7 +355,7 @@ CLI는 연결한 폴더 전체를 올린다. web에 `--path-as-root`가 없으�
 |---|---|
 | Backend | FastAPI, Pydantic v2, Docker, Google Cloud Run 서울 (2차 제출 때는 Railway `marvia-api`) |
 | Frontend | Next.js 16, React 19, MapLibre 지도, Vercel (2차 제출 때는 Railway `marvia-web`) |
-| LLM | OpenRouter, 그리고 모델 이름이 `claude-`로 시작하면 Anthropic API 직접(공식 SDK). 배포된 서비스 모델 `google/gemini-3.5-flash-lite`, 비교 모델 `openai/gpt-4o-mini`(이전 서비스 모델)·`qwen/qwen3-235b-a22b-2507`. 2026-12-03 서비스 모델을 `claude-haiku-5-5`로 바꾸기로 했다(재측정 전, [ADR 0022](docs/adr/0022-two-llm-paths-claude-haiku.md)). 구조화 출력 |
+| LLM | OpenRouter, 그리고 모델 이름이 `claude-`로 시작하면 Anthropic API 직접(공식 SDK). 배포된 서비스 모델 `google/gemini-3.5-flash-lite`, 비교 모델 `openai/gpt-4o-mini`(이전 서비스 모델)·`qwen/qwen3-235b-a22b-2507`. 서비스 모델은 `claude-haiku-5-5`로 바꾸기로 했고 평가셋 결과는 [지표](#지표)에 있다([ADR 0022](docs/adr/0022-two-llm-paths-claude-haiku.md)). 구조화 출력 |
 | 도구 | FastMCP (Streamable HTTP), ShipFinder, 해수부 공공데이터, searoute |
 | 데이터 | Supabase(배포 DB·로그인), 로컬은 PostgreSQL 16 |
 | 관측·평가 | Langfuse (Trace, Prompt, Dataset) |

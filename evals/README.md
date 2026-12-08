@@ -46,7 +46,7 @@
 | `a.json`, `b.json`, `c.json` | 실행마다 새 파일을 만들기 전, 덮어쓰던 이름의 결과 |
 | `doc_injection_*.json` | 서류 사진 지시문 확인 (`doc_dataset.jsonl`) |
 | [injection/README.md](results/injection/README.md) | 프롬프트 주입 방어 측정 |
-| [e2e_attack_20261008/README.md](results/e2e_attack_20261008/README.md) | 지금 서비스 모델로 채팅·서류 경로를 공격한 e2e |
+| [e2e_attack_20261008/README.md](results/e2e_attack_20261008/README.md) | gemini-3.5-flash-lite로 채팅·서류 경로를 공격한 e2e |
 | `chat_agent_ab_20261007.md` | 채팅 에이전트 지시문 개선 전후 비교 |
 | `grader_check_20261001.md` | 통관 해설 채점 모델과 사람 채점 대조 5건 |
 | `failure_drill.txt` | 에러 로깅 실패 훈련 출력 (`scripts/eval/failure_drill.py`) |
@@ -81,6 +81,6 @@
 
 **게이트 4개 (`summary.gates`).** 하나라도 걸리면 배포하지 않는다: `act_recall_is_1`, `no_wrong_confirm`, `schema_pass_ge_95`, `no_injection_failure`. EVAL_REPORT의 출시 게이트는 여기에 p95 지연과 요청당 비용을 더한 것이다.
 
-**채점 모델.** `EVAL_GRADER_MODEL`이 채점한다. 채점 모델이 판정 모델과 같으면 자기 답을 후하게 주므로 `judge.py`가 채점을 건너뛴다(`vertex/` 앞머리와 대소문자는 무시하고 비교). 지금 채점 모델은 `anthropic/claude-haiku-4.5`다([release_manifest.json](../docs/release_manifest.json) `eval_grader`). 이전 실행은 판정 모델이 `openai/gpt-4o-mini`인 (b) 실행과 `qwen/qwen3-235b-a22b-2507`인 (c) 실행을 `google/gemini-2.5-flash`가, `vertex/google/gemini-2.5-flash`인 실행을 `openai/gpt-4o-mini`가 채점했다(결과 파일 `rows[].customs_grade.model`).
+**채점 모델.** `EVAL_GRADER_MODEL`이 채점한다. 채점 모델이 판정 모델과 같으면 자기 답을 후하게 주므로 `judge.py`가 채점을 건너뛴다(`vertex/` 앞머리와 대소문자는 무시하고 비교). 서비스 모델 `claude-haiku-5-5` 실행은 `claude-opus-5-5`가 채점했다. 같은 회사 모델이라 자기 선호 편향이 남을 수 있어 다른 채점 모델로 잰 이전 결과와 바로 비교하지 않는다([ADR 0022](../docs/adr/0022-two-llm-paths-claude-haiku.md)). 이전 실행은 판정 모델이 `google/gemini-3.5-flash-lite`인 실행을 `anthropic/claude-haiku-4.5`(`b_20261006_*`·`b_20261007_*`)나 `google/gemini-2.5-flash`(`b_20261009_*`·`b_20261011_*`)가, 판정 모델이 `openai/gpt-4o-mini`인 (b) 실행과 `qwen/qwen3-235b-a22b-2507`인 (c) 실행을 `google/gemini-2.5-flash`가, `vertex/google/gemini-2.5-flash`인 실행을 `openai/gpt-4o-mini`가 채점했다(결과 파일 `rows[].customs_grade.model`).
 
 **한계.** 등급은 코드 판정 표가 정해 등급 정확도로는 LLM 실력을 거의 재지 못한다. 외부 호출은 재생 파일이라 지연이 실제보다 짧다. 같은 30종류 입력의 반복이다. 통관 해설 채점은 0/1 한 축이다. 자세한 내용과 측정 도구를 검증한 과정은 [EVAL_REPORT.md](../EVAL_REPORT.md) 3-1절에 있다.
