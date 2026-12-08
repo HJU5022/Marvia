@@ -16,7 +16,7 @@
 - 지시문과 Skill 문서(system)에 캐시 표시를 단다. 짧게 고르거나 옮겨 적는 호출 6개(배 고르기, 서류 칸, 기억, 제목, 의도, 항구)는 생각 강도 low, 나머지는 모델 기본값(medium)이다 (`llm_config.LOW_EFFORT`).
 - 안전 거절(`stop_reason: refusal`)은 `LLMError(kind="refusal")`로 올리고 다시 묻지 않는다. 과부하 529는 500·503처럼 한 번 더 부른다.
 - Anthropic은 응답에 금액을 주지 않아 토큰×단가로 계산해 Langfuse에 남긴다 (`llm_config.CLAUDE_PRICES`).
-- 평가 채점 모델(`EVAL_GRADER_MODEL`)은 서비스 모델과 다른 모델로 쓴다. 처음엔 다른 회사 모델을 OpenRouter로 부르기로 했다가, OpenRouter 잔액이 없어 같은 Claude 키로 더 큰 모델(`claude-opus-5-5`)을 부르는 쪽으로 바꿨다. 같은 회사 모델이라 자기 선호 편향이 남을 수 있어, 이 채점 점수(customs_explanation)는 다른 회사 모델로 채점한 이전 결과와 바로 비교하지 않는다.
+- 평가 채점 모델(`EVAL_GRADER_MODEL`)은 서비스 모델과 다른 모델로 쓴다. 처음엔 다른 회사 모델을 OpenRouter로 부르기로 했다가, OpenRouter 키가 비어 있고 이전 채점 모델(`google/gemini-2.5-flash`)이 OpenRouter 목록에서 빠져 같은 Claude 키로 더 큰 모델(`claude-opus-5-5`)을 부르는 쪽으로 바꿨다. 같은 회사 모델이라 자기 선호 편향이 남을 수 있어, 이 채점 점수(customs_explanation)는 다른 회사 모델로 채점한 이전 결과와 바로 비교하지 않는다.
 
 ## 대안
 - OpenRouter로 Claude 부르기: 코드는 그대로지만 OpenRouter 잔액에 계속 기댄다.
@@ -39,8 +39,9 @@
 | 입력 중 캐시 읽기 | 406,573 / 429,503 | 149,318 / 244,107 |
 | 검증 재시도 (모두 재시도로 통과) | 3건 (N02, B09, F02) | 1건 (F02) |
 
-- 판정 결과는 그대로이고 비용은 줄었다. 지연은 p50 기준 약 3.5배, 출력 토큰은 약 6.5배로 늘었다.
-- 해설 점수는 채점 모델이 달라 바로 비교하지 않는다. 0점 1건(N03)은 목록에 없는 항구 이름을 해설에 덧붙였다는 채점이다.
+- 판정 결과는 그대로다. 지연은 p50 기준 약 3.5배, 출력 토큰은 약 6.5배로 늘었다. p95 14,542 ms는 SDD 7절 출시 게이트(정상 경로 15초 이하) 안이지만 여유가 0.5초다.
+- 비용이 줄어든 것은 입력의 95%가 캐시 읽기였기 때문이다. 같은 토큰을 캐시 없이 단가표(`llm_config.CLAUDE_PRICES`)로 셈하면 약 $0.062로 Gemini보다 많다.
+- 해설 점수는 채점 모델이 달라 바로 비교하지 않는다. 0점 1건(N03)은 해설이 단계 뜻(배가 입항했다)에 "부산항에 들어왔다"를 덧붙였다는 채점이다. 부산은 판정 입력에 있던 항구지만, 같은 응답의 답(answer)은 배가 아직 부산 앞에 있다고 말한다.
 
 ## 근거
 - `backend/app/services/llm.py`, `backend/app/services/llm_config.py`, `backend/tests/unit/test_llm.py`
