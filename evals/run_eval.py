@@ -65,6 +65,8 @@ def main() -> None:
     from evals.replay_fixtures import use_error_replay
     use_error_replay()
     _setup_config(args.config)
+    from backend.app.services import llm
+    llm.prebuild_sdk_models()  # 문항마다 시계를 멈추기 전에 Claude SDK 모델을 만들어 둔다. 멈춘 뒤 처음 만들면 문항이 error다
     prompt_versions = _spy_prompt_versions()
 
     records = [json.loads(line) for line in DATASET.read_text(encoding="utf-8").splitlines() if line.strip()]

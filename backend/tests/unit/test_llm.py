@@ -4,13 +4,17 @@
 모델 이름이 claude-로 시작하면 Claude(Anthropic)로 직접, 아니면 OpenRouter로 간다. 보낼 때 모양 바꾸기와 답 읽기도 본다.
 """
 import json
+import sys
 from types import SimpleNamespace
 
 import anthropic
 import httpx2
+import pydantic
 import pytest
+from freezegun import freeze_time
 
 from backend.app.services import llm
+from evals.run_eval import FREEZE_IGNORE
 
 
 @pytest.fixture(autouse=True)
@@ -286,6 +290,28 @@ def test_claude_under_union_limit_keeps_null_and_empty_string(monkeypatch):
         "type": "json_schema", "json_schema": {"name": "x", "strict": True, "schema": schema}})
     assert fake.sent[0]["output_config"]["format"]["schema"] == schema
     assert json.loads(result.content) == {"note": ""}
+
+
+def test_prebuilt_sdk_models_read_answers_under_frozen_clock(monkeypatch):
+    """평가 실행기는 시계를 문항 시각으로 멈춘 채(freezegun) 서버를 부른다. SDK는 답을 읽는 모델을 처음 쓸 때 만드는데,
+    그때가 멈춘 시계 안이면 PydanticSchemaGenerationError로 문항이 error가 된다 (12-08 평가 N05 실측).
+    멈추기 전에 prebuild_sdk_models()로 다 만들어 두면 멈춘 시계 안에서도 SDK가 답을 읽는다. 진짜 SDK에 가짜 HTTP 답을 준다."""
+    llm.prebuild_sdk_models()
+    incomplete = [obj for name, module in list(sys.modules.items()) if name.startswith("anthropic.types")
+                  for obj in vars(module).values()
+                  if isinstance(obj, type) and issubclass(obj, pydantic.BaseModel) and not obj.__pydantic_complete__]
+    assert incomplete == []
+    body = {"id": "msg_1", "type": "message", "role": "assistant", "model": "claude-haiku-5-5",
+            "content": [{"type": "thinking", "thinking": "x", "signature": "sig"}, {"type": "text", "text": "{}"}],
+            "stop_reason": "end_turn", "stop_sequence": None, "usage": {"input_tokens": 10, "output_tokens": 5}}
+    real = anthropic.Anthropic
+    transport = httpx2.MockTransport(lambda request: httpx2.Response(200, json=body))
+    monkeypatch.setattr(anthropic, "Anthropic", lambda **kw: real(http_client=httpx2.Client(transport=transport), **kw))
+    monkeypatch.setenv("MARVIA_ANTHROPIC_API_KEY", "test-service-key")
+    # 평가 실행기와 같은 제외 목록으로 멈춘다. 빼면 freezegun이 langfuse.api를 훑다가 같은 오류로 멈춘다
+    with freeze_time("2026-09-22T03:00:00Z", tick=True, ignore=FREEZE_IGNORE):
+        result = llm.chat([{"role": "user", "content": "x"}], model="claude-haiku-5-5")
+    assert result.content == "{}" and result.provider == "anthropic"
 
 
 def test_claude_answer_reads_blocks_by_type(monkeypatch):

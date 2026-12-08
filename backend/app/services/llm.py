@@ -34,6 +34,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import sys
 import threading
 import time
 from dataclasses import replace
@@ -131,6 +132,20 @@ def _client() -> OpenAI:
     if not key:
         raise LLMError("OPENROUTER_API_KEY가 없습니다")
     return OpenAI(base_url=BASE_URL, api_key=key, timeout=TIMEOUT_SEC, max_retries=0)
+
+
+def prebuild_sdk_models() -> None:
+    """Claude SDK가 답을 읽을 때 쓰는 pydantic 모델을 지금 다 만들어 둔다. 시계를 멈추고 부르는 쪽(평가 실행기)이 멈추기 전에 부른다.
+
+    SDK는 이 모델을 처음 쓸 때 만든다(anthropic._models._get_own_core_schema). 그 순간이 freezegun으로 멈춘 시계 안이면
+    datetime이 가짜로 바뀌어 있어 PydanticSchemaGenerationError가 나고 평가 문항이 error가 된다 (12-08 평가 N05 실측).
+    시계 제외 목록(FREEZE_IGNORE)에 anthropic을 넣어도 같았다. 서버는 시계를 멈추지 않아 부를 일이 없다. 1,500개 남짓, 0.2초.
+    """
+    for name, module in list(sys.modules.items()):
+        if name.startswith("anthropic.types"):
+            for obj in list(vars(module).values()):
+                if isinstance(obj, type) and issubclass(obj, BaseModel) and not obj.__pydantic_complete__:
+                    obj.model_rebuild(raise_errors=False)
 
 
 def _anthropic_client() -> anthropic.Anthropic:
