@@ -1018,7 +1018,7 @@ def grade_customs(customs: dict, *, model: str | None = None) -> LLMAnswer:
     """통관 해설 하나를 채점한다. output은 GradeOutput. 모델은 EVAL_GRADER_MODEL(.env, 계약 C8).
 
     customs: AgentResponse.customs를 dict로 (stage_name · plain_explanation · next_stage · needs_broker).
-    채점 모델은 판정 모델과 다른 회사여야 한다. 같은 모델은 자기 답을 후하게 채점한다(자기 선호 편향).
+    채점 모델은 판정 모델과 달라야 한다. 같은 모델은 자기 답을 후하게 채점한다(자기 선호 편향). 다른 회사 모델이 편향이 가장 적다.
     그 확인은 부르는 쪽(evals/judge.py)이 한다. 해설 문장은 채점할 데이터로만 넘긴다 (지시문 마지막 줄).
     """
     model = model or os.environ.get("EVAL_GRADER_MODEL")
