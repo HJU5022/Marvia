@@ -16,9 +16,10 @@
     },
     "worker": "올리지 않았다",
     "db": "Supabase 새 프로젝트 (서울). 레포 마이그레이션을 모두 적용했고 회원 데이터는 옮기지 않았다",
-    "code_commit": "기록하지 않았다",
-    "verification": "2026-10-30: 화면 200, API /health {status: ok, db: ok}, 토큰 없는 /mcp 401, 화면 번들이 위 API 주소를 부른다",
-    "ends": "API가 올라간 GCP 프로젝트의 무료 체험 크레딧이 2026-12-09에 끝난다. 그 뒤 운영 여부는 정하지 않았다"
+    "code_commit": "435d41a (Cloud Run 이미지 태그 marvia-api:435d41a)",
+    "redeployed": "2026-12-11: 같은 이미지·설정으로 리비전 marvia-api-00003-lp5를 올렸다. 무료 체험이 끝나 결제 계정이 닫혀 API가 멈췄고, 결제 계정을 유료로 바꾼 뒤 다시 띄웠다",
+    "verification": "2026-10-30: 화면 200, API /health {status: ok, db: ok}, 토큰 없는 /mcp 401, 화면 번들이 위 API 주소를 부른다. 2026-12-11: /health {status: ok, db: ok}, 데모 계정 B/L DEMOQD2610001 순항 판정(첫 시도는 LLM 호출 오류, 두 번째 정상)",
+    "billing": "결제 계정은 쓴 만큼 내는 유료 계정이다. 이 프로젝트 비용이 한 달 1만 원을 넘으면 예산 알림을 받은 함수(billing-guard)가 결제를 끈다. 끄면 API가 멈추고, 콘솔에서 결제를 다시 켜야 살아난다"
   },
   "release": "2026-10-09-r8",
   "fixed_at": "2026-10-09",
