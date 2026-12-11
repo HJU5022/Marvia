@@ -9,7 +9,7 @@ KDT AI Human 7기 2차 팀 프로젝트로 만들었고, 지금은 혼자 이어
 | 화면 | https://marvia-kappa.vercel.app (Vercel). 로그인 화면의 **데모 계정으로 둘러보기** 버튼으로 바로 들어간다. 데모 계정은 여러 사람이 같이 쓰는 계정이라 대화·화물 기록이 서로 보인다 ([docs/specs/demo-account.md](./docs/specs/demo-account.md)) |
 | Agent API | https://marvia-api-898187792720.asia-northeast3.run.app (Google Cloud Run 서울, 재생 모드) (`POST /api/agent`, `POST /api/chat`, `GET /health`, `/docs`) |
 | MCP | 위 API 주소의 `/mcp` (Bearer 토큰. 토큰 없이 부르면 401) |
-| 상태 | 2026-12-03 확인: 화면 200, API `/health` `{"status":"ok","db":"ok"}`, `/mcp` 401. API가 올라가 있는 GCP 무료 크레딧은 2026-12-09에 끝나고 그 뒤 운영 여부는 정하지 않았다. 주소가 죽어 있으면 [키 없이 데모](#키-없이-데모-13건)로 로컬에서 같은 판정을 재현한다 |
+| 상태 | 2026-12-11 확인: 화면 200, API `/health` `{"status":"ok","db":"ok"}`, 데모 B/L 판정 정상. 설명 문장은 `claude-haiku-5-5`가 쓴다. GCP 무료 크레딧이 끝나 쓴 만큼 내는 결제로 바꿨고, 이 프로젝트 비용이 한 달 1만 원을 넘으면 결제가 꺼져 API가 멈춘다. 주소가 죽어 있으면 [키 없이 데모](#키-없이-데모-13건)로 로컬에서 같은 판정을 재현한다 |
 | 평가 리포트 | [EVAL_REPORT.md](./EVAL_REPORT.md) |
 | 문서 지도 | [docs/README.md](./docs/README.md) (개발 방향 · SDD · ERD · ADR · 근거 자료 · 팀 프로젝트 기록) |
 
@@ -271,7 +271,7 @@ curl http://localhost:8000/health        # {"status":"ok","db":"ok"}. DB가 끊�
 | `UNIPASS_KEY` | 관세청 UNI-PASS 오픈API | B/L 조회 불가 |
 | `SHIPFINDER_KEY` | ShipFinder 스타터 키 | 선박 검색·위치 조회 불가 |
 | `DATA_GO_KR_KEY` | 공공데이터포털. 해수부 관제정보·선박운항정보 활용신청 | 입항 예정·실적 조회 불가 |
-| `OPENROUTER_API_KEY` / `MARVIA_ANTHROPIC_API_KEY` / `LLM_MODEL` | openrouter.ai / Anthropic Console API 키(모델 이름이 `claude-`로 시작할 때) / 서비스 모델 이름 (`google/gemini-3.5-flash-lite`, Claude로 바꾸면 `claude-haiku-5-5`) | `partial`: 판정 표 등급만 나오고 설명 문장 없음 (평가셋 데모는 녹화 답) |
+| `OPENROUTER_API_KEY` / `MARVIA_ANTHROPIC_API_KEY` / `LLM_MODEL` | openrouter.ai / Anthropic Console API 키(모델 이름이 `claude-`로 시작할 때) / 서비스 모델 이름 (배포 값 `claude-haiku-5-5`, OpenRouter로 부르면 예: `google/gemini-3.5-flash-lite`) | `partial`: 판정 표 등급만 나오고 설명 문장 없음 (평가셋 데모는 녹화 답) |
 | `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` | Langfuse 프로젝트 설정 | 트레이스 없음 |
 | `MCP_TOKEN` | 랜덤 문자열 (`python -c "import secrets; print(secrets.token_urlsafe(24))"`) | `/mcp`가 인증 없이 열린다. 배포에서는 반드시 채운다 |
 | `BL_ENCRYPTION_KEY` | `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`로 한 번 만들고 모든 환경에 같은 값 | B/L 원본을 저장하지 않는다. 잃어버리면 저장된 B/L을 다시 열 수 없다 |
@@ -316,7 +316,7 @@ curl http://localhost:8000/health        # {"status":"ok","db":"ok"}. DB가 끊�
 | 워커 | 올리지 않았다 | 자동 수집·감시 재판정은 돌지 않는다 |
 | DB·로그인 | Supabase (서울) | 2차 때의 팀 프로젝트가 아니라 새 프로젝트다. 표는 같은 마이그레이션으로 만들었다 |
 
-API가 올라가 있는 GCP 프로젝트는 무료 체험 크레딧이고 2026-12-09에 끝난다. 그 뒤 운영 여부는 정하지 않았다. 배포 커밋·확인 결과는 [docs/release_manifest.json](./docs/release_manifest.json) `_current_deploy`에 적는다.
+API가 올라가 있는 GCP 프로젝트는 무료 체험 크레딧으로 돌다가 2026-12-09에 크레딧이 끝나 쓴 만큼 내는 결제로 바꿨다. 이 프로젝트 비용이 한 달 1만 원을 넘으면 예산 알림을 받은 함수가 결제를 끈다. 설명 문장은 `claude-haiku-5-5`(Anthropic API 직접)가 쓴다. 배포 커밋·확인 결과는 [docs/release_manifest.json](./docs/release_manifest.json) `_current_deploy`에 적는다.
 
 ### 이전 배포 (2차 제출, Railway, 해지됨)
 
@@ -345,7 +345,7 @@ CLI는 연결한 폴더 전체를 올린다. web에 `--path-as-root`가 없으�
 | 하는 일 | `GET /1192000/VsslEtrynd5/*`, `/1192000/CntlVssl2/*`만 `apis.data.go.kr`로 넘기고, `X-Relay-Token` 헤더가 맞아야 받는다. 쿼리스트링(serviceKey)은 로그에 남기지 않는다 |
 | 백엔드 쪽 | `MOF_BASE_URL`(릴레이 주소, 비우면 직접 호출), `MOF_RELAY_TOKEN`(릴레이의 `RELAY_TOKEN`과 같은 값). 연결 실패는 한 번만 바로 다시 시도하고, 그래도 안 되면 15초 동안 해수부 호출을 바로 실패시킨다(`backend/app/clients/mof.py`의 `CIRCUIT_OPEN_SEC`) |
 | 확인한 것 | 2차 제출 때(실제 모드) 운영 `marvia-api`가 릴레이를 쓰고, 운영 채팅의 입항 선박 검색이 실제 선박 목록을 돌려줬다("일본에서 1주 안에 부산 오는 수입 화물선" 질문에 43척, [SDD 6.7절](./docs/Marvia_SDD.md#67-해수부-릴레이-cloud-run-서울)). 지속 가동률은 재지 않았다 |
-| 비용 | 개인 GCP 프로젝트의 무료 체험 크레딧(팀 계정 아님). 2026-12-09에 끝난다 |
+| 비용 | API와 같은 개인 GCP 프로젝트(팀 계정 아님). 무료 체험 크레딧이 2026-12-09에 끝나 쓴 만큼 내는 결제로 바꿨다 |
 
 **알려진 한계.** 지금 공개 배포는 재생 모드라 실제 화물을 조회하지 않고, 2차 제출 때 실제 모드로 돌던 서버에서도 실제 사용자 B/L 판정을 사람이 대조한 기록은 없다. 자동 수집과 감시 재판정은 배포에서 돌지 않는다. 나머지 약점은 [EVAL_REPORT 8절](./EVAL_REPORT.md#8-지금-이-서비스의-가장-큰-약점).
 
@@ -355,7 +355,7 @@ CLI는 연결한 폴더 전체를 올린다. web에 `--path-as-root`가 없으�
 |---|---|
 | Backend | FastAPI, Pydantic v2, Docker, Google Cloud Run 서울 (2차 제출 때는 Railway `marvia-api`) |
 | Frontend | Next.js 16, React 19, MapLibre 지도, Vercel (2차 제출 때는 Railway `marvia-web`) |
-| LLM | OpenRouter, 그리고 모델 이름이 `claude-`로 시작하면 Anthropic API 직접(공식 SDK). 배포된 서비스 모델 `google/gemini-3.5-flash-lite`, 비교 모델 `openai/gpt-4o-mini`(이전 서비스 모델)·`qwen/qwen3-235b-a22b-2507`. 서비스 모델은 `claude-haiku-5-5`로 바꾸기로 했고 평가셋 결과는 [지표](#지표)에 있다([ADR 0022](docs/adr/0022-two-llm-paths-claude-haiku.md)). 구조화 출력 |
+| LLM | OpenRouter, 그리고 모델 이름이 `claude-`로 시작하면 Anthropic API 직접(공식 SDK). 배포된 서비스 모델 `claude-haiku-5-5`([ADR 0022](docs/adr/0022-two-llm-paths-claude-haiku.md), 평가셋 결과는 [지표](#지표)), 이전 서비스 모델 `google/gemini-3.5-flash-lite`·`openai/gpt-4o-mini`, 비교 모델 `qwen/qwen3-235b-a22b-2507`. 구조화 출력 |
 | 도구 | FastMCP (Streamable HTTP), ShipFinder, 해수부 공공데이터, searoute |
 | 데이터 | Supabase(배포 DB·로그인), 로컬은 PostgreSQL 16 |
 | 관측·평가 | Langfuse (Trace, Prompt, Dataset) |

@@ -19,7 +19,7 @@ Langfuse Prompt Management에 등록한 프롬프트 10개의 지금 번호와, 
 | marvia-chat-title | 대화 목록의 제목 짓기. 첫 사용자 말(B/L은 [BL1]로 가림)에서 한국어 20자 이내 한 줄 제목만 낸다. 검사와 대체 제목은 코드 (`services/chat/conversations.py`) | 1 | r1 |
 | marvia-memory-write | 조회·대화 뒤 사용자 말에서 메모장 줄 단위 명령(add, update, delete, set_cargo, noop)만 낸다. 적용은 코드 (docs/specs/memory.md) | 1 | r4 (Langfuse 첫 등록) |
 
-프롬프트는 영어로 쓰고, 사용자가 읽는 글(answer, actions, conflicts.why, plain_explanation, 후보 이유)은 한국어로 쓰라고 명시한다. 서비스 모델은 처음 `openai/gpt-4o-mini`였고 지금은 `google/gemini-3.5-flash-lite`(OpenRouter)다 (ADR 0012).
+프롬프트는 영어로 쓰고, 사용자가 읽는 글(answer, actions, conflicts.why, plain_explanation, 후보 이유)은 한국어로 쓰라고 명시한다. 서비스 모델은 처음 `openai/gpt-4o-mini`였고 `google/gemini-3.5-flash-lite`(OpenRouter, ADR 0012)를 거쳐 지금은 `claude-haiku-5-5`(Anthropic API 직접)다 (ADR 0022).
 
 ## 번호 읽는 법
 
