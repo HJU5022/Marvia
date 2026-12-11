@@ -49,6 +49,15 @@ def test_refines_contract_fields():
     assert record.fetched_at is not None
 
 
+@pytest.mark.parametrize("raw, expected", [("20261101", "2026-11-01"), ("20261213", "2026-12-13")])
+def test_november_and_december_entry_dates_are_read_as_dates(raw, expected):
+    """11·12월 입항일을 1월 날짜로 읽지 않는다. 전에는 20261213이 2026-01-02 01:03이 됐다 (customs._dt)."""
+    xml = (FIXTURES / "progress_ok.xml").read_text(encoding="utf-8").replace("<etprDt>20260925</etprDt>", f"<etprDt>{raw}</etprDt>")
+    client = UnipassClient(key="test-key", transport=httpx.MockTransport(lambda r: httpx.Response(200, text=xml)))
+
+    assert client.fetch("TESTMBL0000001").entry_date.isoformat() == f"{expected}T00:00:00"
+
+
 def test_stage_name_falls_back_to_status_without_history():
     """이력 줄이 없으면 상단 통관진행상태(csclPrgsStts)를 단계 이름으로 쓴다."""
     xml = (FIXTURES / "progress_ok.xml").read_text(encoding="utf-8")

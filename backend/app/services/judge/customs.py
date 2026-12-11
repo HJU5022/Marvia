@@ -64,6 +64,7 @@ FIELD_CANDIDATES = {
 CONTAINER_TAG = "cntrNo"  # 컨테이너 번호. 가이드상 API001은 1건(size 11)이라 보통 하나, 여럿이면 _join_all이 이어 붙인다
 CONTAINER_JOIN = ", "
 MRN_LENGTH = 11  # 화물관리번호 앞 MRN 길이 (실측 19자리 중 앞 11자리, 입항 MRN은 끝이 I)
+DIGIT_FORMATS = {8: "%Y%m%d", 12: "%Y%m%d%H%M", 14: "%Y%m%d%H%M%S"}  # 숫자만 온 날짜 길이별 형식 (입항일 8자리, 처리일시 14자리)
 STAGE_ITEM_TAG = "cargCsclPrgsInfoDtlQryVo"  # 이력 1줄
 STAGE_FIELDS = {
     "name": ("cargTrcnRelaBsopTpcd",),  # 처리구분. 코드가 아니라 한글 이름이 들어 있다
@@ -120,13 +121,11 @@ def _dt(value: str | None) -> datetime | None:
     if not value:
         return None
     text = value.strip()
-    for fmt in ("%Y%m%d%H%M%S", "%Y%m%d%H%M", "%Y%m%d"):
-        try:
-            return datetime.strptime(text, fmt)
-        except ValueError:
-            continue
+    # 숫자만 온 값은 길이로 형식을 하나만 고른다. strptime은 월·일·시 칸에 한 자리 숫자도 받아서, 형식을 차례로
+    # 시도하면 입항일 20261213이 %Y%m%d%H%M에 2026-01-02 01:03으로 맞아 버린다 (11·12월 날짜 전부)
+    fmt = DIGIT_FORMATS.get(len(text)) if text.isdigit() else None
     try:
-        return datetime.fromisoformat(text)
+        return datetime.strptime(text, fmt) if fmt else datetime.fromisoformat(text)
     except ValueError:
         return None
 
