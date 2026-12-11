@@ -16,9 +16,9 @@
     },
     "worker": "올리지 않았다",
     "db": "Supabase 새 프로젝트 (서울). 레포 마이그레이션을 모두 적용했고 회원 데이터는 옮기지 않았다",
-    "code_commit": "435d41a (Cloud Run 이미지 태그 marvia-api:435d41a)",
-    "redeployed": "2026-12-11: 같은 이미지·설정으로 리비전 marvia-api-00003-lp5를 올렸다. 무료 체험이 끝나 결제 계정이 닫혀 API가 멈췄고, 결제 계정을 유료로 바꾼 뒤 다시 띄웠다",
-    "verification": "2026-10-30: 화면 200, API /health {status: ok, db: ok}, 토큰 없는 /mcp 401, 화면 번들이 위 API 주소를 부른다. 2026-12-11: /health {status: ok, db: ok}, 데모 계정 B/L DEMOQD2610001 순항 판정(첫 시도는 LLM 호출 오류, 두 번째 정상)",
+    "code_commit": "435d41a에 f94f131(UNI-PASS 숫자 날짜 읽기 수정)만 얹은 빌드. 이미지 태그 marvia-api:435d41a-f94f131, digest sha256:92455f7198b9844b3b713ebc6164c88b639b4157d1e5adbc4c1ba86d771f3a4d. main 그대로가 아닌 이유: main은 56c6026에서 Vertex 길을 지웠고, 이 배포는 Vertex로 Gemini를 부른다",
+    "redeployed": "2026-12-11: 무료 체험이 끝나 결제 계정이 닫혀 API가 멈췄고, 결제 계정을 유료로 바꾼 뒤 같은 이미지로 리비전 marvia-api-00003-lp5를 올렸다. 같은 날 날짜 수정을 얹은 이미지로 리비전 marvia-api-00004-b8m(12:41 KST, 트래픽 100%)을 올렸다. 이미지 말고 설정은 바꾸지 않았다. 빌드는 Cloud Build에서 Dockerfile.railway로 했다. 되돌리기는 트래픽을 marvia-api-00003-lp5로 옮긴다",
+    "verification": "2026-10-30: 화면 200, API /health {status: ok, db: ok}, 토큰 없는 /mcp 401, 화면 번들이 위 API 주소를 부른다. 2026-12-11: 00003-lp5에서 /health {status: ok, db: ok}, 데모 계정 B/L DEMOQD2610001 순항 판정(첫 시도는 LLM 호출 오류, 두 번째 정상). 00004-b8m에서 /health {status: ok, db: ok}, 데모 점검 스크립트 20/20, 데모 계정 B/L DEMOQD2610001 순항 판정과 근거 칸 세관 입항일 2026-12-12(입항 예정 12월 12일과 같은 날)",
     "billing": "결제 계정은 쓴 만큼 내는 유료 계정이다. 이 프로젝트 비용이 한 달 1만 원을 넘으면 예산 알림을 받은 함수(billing-guard)가 결제를 끈다. 끄면 API가 멈추고, 콘솔에서 결제를 다시 켜야 살아난다"
   },
   "release": "2026-10-09-r8",
